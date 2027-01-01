@@ -712,6 +712,8 @@
         error.hidden = false;
         return;
       }
+      await loadRemoteData();
+      render();
       login.hidden = true;
       workspace.hidden = false;
       const headerTabs = $('adminHeaderTabs'); if (headerTabs) headerTabs.hidden = false;
