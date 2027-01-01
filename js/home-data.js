@@ -109,7 +109,6 @@ function openStory(index){
  $('storyViewerDate').textContent=date&&!Number.isNaN(date.getTime())?(()=>{const m=Math.max(0,Math.floor((Date.now()-date.getTime())/60000));return m<1?'только что':m<60?m+' мин. назад':m<1440?Math.floor(m/60)+' ч. назад':Math.floor(m/1440)+' дн. назад'})():'';
  const overlay=s.overlay||{};const text=$('storyViewerOverlay');text.textContent=overlay.text||'';text.hidden=!overlay.text;text.style.color=overlay.color||'#fff';text.style.fontSize=(Number(overlay.size)||30)+'px';text.dataset.position=overlay.position||'bottom';
  $('storyViewerDescription').textContent=overlay.text||'';$('storyViewerDescription').hidden=!overlay.text;
- const pause=$('storyPauseToggle');pause.hidden=false;pause.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';pause.setAttribute('aria-label','Пауза');
  if(s.media_type==='video'){
   viewer.classList.add('story-video-progress');image.hidden=true;video.hidden=false;video.controls=false;video.muted=false;video.src=s.media_url||s.image_url;video.currentTime=0;
   video.onended=()=>advanceStoryInCollection();video.ontimeupdate=()=>{if(Number.isFinite(video.duration)&&video.duration>0)updateStoryProgress(video.currentTime/video.duration)};
@@ -135,11 +134,6 @@ function moveStoryWithin(step){
 }
 $('storyClose').addEventListener('click',closeStory);
 $('storyLikeButton').addEventListener('click',toggleStoryLike);
-$('storyPauseToggle').addEventListener('click',()=>{
- const v=$('storyViewerVideo'),b=$('storyPauseToggle');if(v.hidden)return;
- if(v.paused){v.play().catch(()=>{});b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';b.setAttribute('aria-label','Пауза')}
- else{v.pause();b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z" fill="currentColor"/></svg>';b.setAttribute('aria-label','Продолжить')}
-});
 $('storySoundToggle').addEventListener('click',()=>{
  const v=$('storyViewerVideo');if(v.hidden)return;v.muted=!v.muted;
  $('storySoundToggle').innerHTML=v.muted?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 9 5 6m0-6-5 6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 9a5 5 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
