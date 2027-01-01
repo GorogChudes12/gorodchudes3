@@ -78,14 +78,13 @@
 
   <dialog class="photo-viewer" id="photoViewer"><button type="button" class="photo-viewer-close" id="photoViewerClose" aria-label="Закрыть">×</button><button type="button" class="photo-viewer-arrow photo-viewer-prev" id="photoViewerPrev" aria-label="Предыдущее фото">‹</button><figure><img id="photoViewerImage" alt=""><figcaption id="photoViewerCaption"></figcaption></figure><button type="button" class="photo-viewer-arrow photo-viewer-next" id="photoViewerNext" aria-label="Следующее фото">›</button></dialog>
   <div class="story-viewer" id="storyViewer" hidden role="dialog" aria-modal="true" aria-label="Просмотр Stories">
- <div class="story-viewer-card" id="storyViewerCard">
-  <div class="story-progress" id="storyProgress" aria-label="Прогресс историй"></div>
-  <header class="story-topbar">
+ <div class="story-progress" id="storyProgress" aria-label="Прогресс историй"></div>
+ <header class="story-topbar">
    <div class="story-author"><b id="storyViewerTitle">Город ЧУДЕС</b><small id="storyViewerDate"></small></div>
    <button type="button" class="story-sound-toggle" id="storySoundToggle" aria-label="Выключить звук" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 9a5 5 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
-   <button type="button" class="story-pause-toggle" id="storyPauseToggle" aria-label="Пауза" title="Пауза"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
    <button type="button" class="story-close" id="storyClose" aria-label="Закрыть">×</button>
   </header>
+ <div class="story-viewer-card" id="storyViewerCard">
   <img id="storyViewerImage" alt="">
   <video id="storyViewerVideo" playsinline preload="metadata" hidden></video>
   <div class="story-viewer-overlay" id="storyViewerOverlay" hidden></div>
