@@ -766,12 +766,18 @@
   function initAdmin() {
     const analyticsRefresh = $('analyticsRefresh');
     if (analyticsRefresh) analyticsRefresh.addEventListener('click', loadSiteAnalytics);
-    document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>{
-      document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b===button));
+    const adminTabButtons=[...document.querySelectorAll('[data-tab]')];
+    adminTabButtons.forEach(button=>button.addEventListener('click',()=>{
+      adminTabButtons.forEach(b=>b.classList.toggle('active',b===button));
       document.querySelectorAll('.admin-tab').forEach(panel=>panel.hidden=panel.id!=='tab-'+button.dataset.tab);
-      button.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
+      if (window.matchMedia('(max-width: 760px)').matches) button.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
       if (button.dataset.tab === 'analytics') loadSiteAnalytics();
     }));
+    const adminMenuSearch=$('adminMenuSearch');
+    if(adminMenuSearch)adminMenuSearch.addEventListener('input',()=>{
+      const query=adminMenuSearch.value.trim().toLocaleLowerCase('ru');
+      adminTabButtons.forEach(button=>{button.hidden=!button.textContent.toLocaleLowerCase('ru').includes(query);});
+    });
     const enableAdminIdeaPush=$('enableAdminIdeaPush');
     if(enableAdminIdeaPush)enableAdminIdeaPush.addEventListener('click',async()=>{
       const status=$('adminIdeaPushStatus');
