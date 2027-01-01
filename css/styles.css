@@ -390,7 +390,7 @@ body.story-open{overflow:hidden}
 .story-progress span{position:relative;display:block;flex:1;height:4px;overflow:hidden;border-radius:8px;background:#ffffff75}
 .story-progress span.is-past{background:#fff}
 .story-progress span.is-active{background:#ffffff55}
-.story-progress span i{position:absolute;inset:0;background:#fff;transform:scaleX(0);transform-origin:left}
+.story-progress span i{position:absolute;inset:0;background:#fff;transform:scaleX(0);transform-origin:left}.story-progress span.is-active i{animation:story-segment-fill 3s linear forwards}@keyframes story-segment-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .story-topbar{position:absolute;z-index:15;top:23px;left:16px;right:12px;display:flex;align-items:center;gap:5px;color:#fff}
 .story-author{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px;overflow:hidden}
 .story-author b{font-size:14px;font-weight:800;text-shadow:0 1px 5px #000}
@@ -414,7 +414,7 @@ body.story-open{overflow:hidden}
 .story-like-button.is-liked{color:#ff365f}
 .story-tap-zone{position:absolute;z-index:8;top:60px;bottom:65px;width:42%;cursor:pointer}
 .story-tap-left{left:0}.story-tap-right{right:0}
-.story-viewer.story-holding .story-progress i{animation-play-state:paused!important}
+.story-viewer.story-holding .story-progress i{animation-play-state:paused!important}.story-viewer.story-video-progress .story-progress span.is-active i{animation:none;transform-origin:left}
 .story-viewer.story-enter{animation:story-backdrop-in .25s ease both}
 .story-viewer.story-enter .story-viewer-card{animation:story-card-pop .35s ease both}
 @keyframes story-backdrop-in{from{opacity:0}to{opacity:1}}
