@@ -83,10 +83,11 @@ function renderStoryProgress(collection){
  root.innerHTML=collection.stories.map((s,i)=>'<span class="'+(i<at?'is-past':i===at?'is-active':'')+'"><i></i></span>').join('');
 }
 function updateStoryProgress(value){
- const active=$('storyProgress')?.querySelector('.is-active i');if(active)active.style.transform='scaleX('+Math.max(0,Math.min(1,value))+')';
+ const active=$('storyProgress')?.querySelector('.is-active i');if(active&&$('storyViewer').classList.contains('story-video-progress'))active.style.transform='scaleX('+Math.max(0,Math.min(1,value))+')';
 }
+function startPhotoTimer(delay){clearTimeout(storyTimer);photoRemaining=Math.max(0,delay);photoStartedAt=Date.now();storyTimer=setTimeout(()=>{updateStoryProgress(1);advanceStoryInCollection()},photoRemaining)}
 function stopStoryMedia(){
- clearTimeout(storyTimer);const v=$('storyViewerVideo');if(v){v.pause();v.onended=null;v.ontimeupdate=null;v.removeAttribute('src');v.load();v.hidden=true}
+ clearTimeout(storyTimer);photoRemaining=3000;photoStartedAt=0;const v=$('storyViewerVideo');if(v){v.pause();v.onended=null;v.ontimeupdate=null;v.removeAttribute('src');v.load();v.hidden=true}
 }
 function closeStory(){
  stopStoryMedia();$('storyViewer').hidden=true;document.body.classList.remove('story-open');setStoryDockHidden(false);
@@ -112,7 +113,7 @@ function openStory(index){
   video.play().catch(()=>{});
  }else{
   viewer.classList.remove('story-video-progress');video.hidden=true;image.hidden=false;image.src=s.image_url||s.media_url||'';
-  storyTimer=setTimeout(()=>{updateStoryProgress(1);advanceStoryInCollection()},3000);
+  startPhotoTimer(3000);
  }
  const sound=$('storySoundToggle');sound.hidden=s.media_type!=='video';sound.setAttribute('aria-label',video.muted?'Включить звук':'Выключить звук');
  updateStoryLikeUI();viewer.hidden=false;document.body.classList.add('story-open');setStoryDockHidden(true);
@@ -150,12 +151,14 @@ $('storyViewerCard').addEventListener('click',e=>{
  const rect=$('storyViewerCard').getBoundingClientRect(),x=e.clientX-rect.left;
  if(x>rect.width*.58)moveStoryWithin(1);else if(x<rect.width*.42)moveStoryWithin(-1);
 });
-let holdStart=0,holdVideoPlaying=false;
+let holdStart=0,holdVideoPlaying=false,photoRemaining=3000,photoStartedAt=0;
 $('storyViewerCard').addEventListener('pointerdown',e=>{
  if(e.target.closest('button')||e.target.closest('.story-topbar')||e.target.closest('.story-progress')||e.target.closest('.story-bottom-bar'))return;
- holdStart=Date.now();const v=$('storyViewerVideo');holdVideoPlaying=!v.hidden&&!v.paused;if(holdVideoPlaying)v.pause();$('storyViewer').classList.add('story-holding');
+ holdStart=Date.now();const v=$('storyViewerVideo');holdVideoPlaying=!v.hidden&&!v.paused;
+ if(holdVideoPlaying)v.pause();else if(v.hidden&&storyTimer){clearTimeout(storyTimer);photoRemaining=Math.max(0,photoRemaining-(Date.now()-photoStartedAt));}
+ $('storyViewer').classList.add('story-holding');
 });
-document.addEventListener('pointerup',()=>{if(!holdStart)return;$('storyViewer').classList.remove('story-holding');const v=$('storyViewerVideo');if(holdVideoPlaying&&!v.hidden)v.play().catch(()=>{});holdStart=0;holdVideoPlaying=false});
+document.addEventListener('pointerup',()=>{if(!holdStart)return;$('storyViewer').classList.remove('story-holding');const v=$('storyViewerVideo');if(holdVideoPlaying&&!v.hidden)v.play().catch(()=>{});else if(v.hidden&&photoRemaining>0)startPhotoTimer(photoRemaining);holdStart=0;holdVideoPlaying=false});
 document.addEventListener('keydown',e=>{if($('storyViewer').hidden)return;if(e.key==='Escape')closeStory();if(e.key==='ArrowRight')moveStoryWithin(1);if(e.key==='ArrowLeft')moveStoryWithin(-1)});
 async function load(){let data=fallback;try{const cfg=window.GOROD_CONFIG;if(!cfg||!window.supabase?.createClient)throw new Error('Supabase не настроен');const db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});const {data:row,error}=await db.from('site_content').select('data').eq('id',1).maybeSingle();if(error)throw error;if(row?.data)data={...fallback,...row.data}}catch(e){console.warn('Не удалось загрузить данные сайта:',e)}render(data)}
 load();
