@@ -21,3 +21,49 @@ body{background:#f3f1eb}
 .main-nav a,.footer-links a{transition:color .25s ease}
 .wide-photo{display:none}
 @media(max-width:700px){.hero{min-height:0;padding-top:78px;padding-bottom:65px}.hero h1{font-size:clamp(46px,12vw,64px)}.welcome{padding-top:42px;padding-bottom:50px}.join-strip{padding:30px 22px}.site-header{background:#f7f6f1}.mobile-dock{background:#f5f3ed}}
+
+/* Modern soft geometry: rounded, matte, calm */
+:root{--paper:#f5f4ef;--ink:#282821;--muted:#77766d;--gold:#a48c59;--line:#e7e4dc;--sand:#eeece5}
+body{background:radial-gradient(ellipse at 50% -18%,#fffdf7 0%,#f5f4ef 52%,#f1efe9 100%);background-attachment:fixed}
+.site-header{border-radius:24px;background:rgba(250,249,245,.94);border:1px solid rgba(75,68,51,.08);box-shadow:0 10px 32px rgba(48,45,36,.055);padding-inline:25px}
+.brand img{border-radius:13px}
+.main-nav a{padding:10px 12px;border-radius:999px}
+.main-nav a:hover,.main-nav a.active{background:#eeece5;color:#8e7546}
+.header-idea{border-radius:999px;background:#eae7dd;padding:14px 19px}
+.hero{padding-top:105px;padding-bottom:90px;min-height:540px}
+.hero h1{letter-spacing:-.07em}
+.hero h1 em,.page-heading h1 em,.welcome h2 em,.text-columns h2 em,.join-strip h2 em,.soft-callout h2 em,.idea-aside h2 em{font-family:var(--serif);font-style:italic;font-weight:500;color:#9b8150}
+.eyebrow{letter-spacing:.15em}
+.button{border-radius:999px;padding:16px 23px;transition:transform .28s ease,background .28s ease,box-shadow .28s ease}
+.button-dark{box-shadow:0 5px 14px rgba(40,41,35,.12)}
+.button-dark:hover{transform:translateY(-2px);box-shadow:0 9px 20px rgba(40,41,35,.15)}
+.button-outline{border-radius:999px}
+.welcome{border-top:1px solid #e6e3da;padding-top:68px;padding-bottom:75px}
+.join-strip{border-radius:28px;background:#ebe9e1;border:1px solid #e4e1d7;padding:48px 52px;box-shadow:0 12px 30px rgba(50,46,35,.035)}
+.site-footer{border-color:#e5e2d9}
+.inner-page{padding-top:75px}
+.page-heading{padding-bottom:50px}
+.page-heading h1{letter-spacing:-.07em}
+.text-columns{border-color:#e6e3da}
+.principles article,.committee-grid article,.gallery-grid figure,.idea-aside,.idea-form,.soft-callout{border-radius:22px;border:1px solid rgba(73,68,54,.07);background:#f9f8f3;box-shadow:0 8px 26px rgba(55,51,40,.035)}
+.principles article,.committee-grid article{padding:25px}
+.committee-grid article h3{margin-top:35px}
+.soft-callout{background:#eeece4;padding:44px;border-radius:26px}
+.idea-aside{background:#eeece4;border-radius:26px}
+.idea-form{padding:34px;border-radius:26px}
+.idea-form input,.idea-form select,.idea-form textarea{border-radius:13px;background:#f5f4ef;border:1px solid #e6e3da;padding:15px 16px;transition:border-color .2s,box-shadow .2s}
+.idea-form input:focus,.idea-form select:focus,.idea-form textarea:focus{border-color:#b6a276;box-shadow:0 0 0 3px rgba(164,140,89,.1)}
+.project-card{transition:background .25s,border-color .25s;border-radius:16px;padding-inline:16px}
+.project-card:hover{background:#efeee8}
+.gallery-grid figure{padding:9px;overflow:hidden}
+.gallery-grid img,.gallery-grid .gallery-large img{border-radius:15px;transition:transform .45s ease}
+.gallery-grid figure:hover img{transform:scale(1.015)}
+.faq-list details{padding:24px 18px;border-radius:14px;transition:background .25s}
+.faq-list details[open]{background:#efeee8}
+.faq-list summary span{transition:transform .25s}
+.mobile-dock{border-radius:22px;background:rgba(249,248,243,.96);border:1px solid rgba(73,68,54,.09);box-shadow:0 10px 30px rgba(48,45,36,.12);min-height:64px}
+.mobile-dock a{border-radius:14px;padding:5px 8px;transition:color .2s,background .2s}
+.mobile-dock a.is-active{background:#ebe8df;color:#8e7546}
+@media(min-width:701px){.hero{max-width:1200px}.hero-copy{max-width:850px}}
+@media(max-width:700px){body{background:#f5f4ef}.site-header{border-radius:19px;padding-inline:13px}.main-nav{border-radius:20px;background:#faf9f5;box-shadow:0 14px 34px rgba(48,45,36,.1);padding:19px}.main-nav a{padding:11px 13px}.hero{padding-top:76px;padding-bottom:58px}.hero h1{font-size:clamp(46px,11.8vw,64px)}.join-strip{border-radius:23px;padding:30px 23px}.inner-page{padding-top:55px}.principles article,.committee-grid article{border-radius:18px;padding:17px}.soft-callout{border-radius:22px;padding:30px 23px}.idea-form{border-radius:22px;padding:22px 18px}.idea-aside{border-radius:22px}.mobile-dock{left:10px;right:10px;bottom:9px;border-radius:21px}}
+@media(prefers-reduced-motion:no-preference){.hero-copy,.page-heading{animation:soft-arrive .65s ease both}@keyframes soft-arrive{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}}
