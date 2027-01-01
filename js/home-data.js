@@ -34,7 +34,7 @@ function render(data){
   const event=projects.find(p=>p.id===a.event_id)||projects.find(p=>p.album_id===a.id);
   return {...a,cover:first,photoCount:photos.length,eventTitle:event?.title||'Фотоальбом мероприятий'};
  });
- $('galleryPreview').innerHTML=albumPhotoList.length?albumPhotoList.slice(0,6).map(a=>'<a class="gallery-album-preview" href="gallery.html?album='+encodeURIComponent(a.id)+'"><div class="gallery-album-preview-cover"><img src="'+esc(a.cover)+'" alt="" loading="lazy"><span>'+a.photoCount+' фото</span></div><div class="gallery-album-preview-copy"><b>'+esc(a.title||'Фотоальбом')+'</b><small>'+esc(a.eventTitle)+'</small></div></a>').join(''):'<p class="empty-state">Фотоальбомы скоро появятся.</p>';
+ $('galleryPreview').innerHTML=albumPhotoList.length?albumPhotoList.slice(0,6).map(a=>'<a class="gallery-album-preview" href="gallery.html?album='+encodeURIComponent(a.id)+'"><div class="gallery-album-preview-cover">'+(a.cover?'<img src="'+esc(a.cover)+'" alt="" loading="lazy">':'<span class="gallery-album-no-cover">Фото скоро появятся</span>')+'<span>'+a.photoCount+' фото</span></div><div class="gallery-album-preview-copy"><b>'+esc(a.title||'Фотоальбом')+'</b><small>'+esc(a.eventTitle)+'</small></div></a>').join(''):'<p class="empty-state">Фотоальбомы скоро появятся.</p>';
 }
 function storyCollections(){
  const groups=new Map();
