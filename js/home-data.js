@@ -28,10 +28,13 @@ function render(data){
  $('oldEventsToggle').onclick=()=>{const show=$('oldEventsGrid').hidden;$('oldEventsGrid').hidden=!show;$('oldEventsToggle').innerHTML=show?'Скрыть старые события ↑':'Показать старые события ('+old.length+') ↓'};
  $('projectEmpty').hidden=projects.length>0;
  renderStories(stories);
- galleryItems=[];const addPhoto=g=>{if(g?.image_url&&!galleryItems.some(x=>x.image_url===g.image_url))galleryItems.push(g)};
- gallery.forEach(addPhoto);albums.forEach(a=>(a.photos||[]).forEach(addPhoto));
- $('galleryPreview').innerHTML=galleryItems.length?galleryItems.map((g,i)=>'<button type="button" class="gallery-photo" data-photo-index="'+i+'" aria-label="Открыть фотографию '+(i+1)+'"><img src="'+esc(g.image_url)+'" alt="'+esc(g.caption||'Фотография с мероприятия')+'" loading="lazy"><span>'+esc(g.caption||'')+'</span></button>').join(''):'<p class="empty-state">Фотографии скоро появятся.</p>';
- $('galleryPreview').querySelectorAll('[data-photo-index]').forEach(b=>b.addEventListener('click',()=>openPhoto(Number(b.dataset.photoIndex))));
+ const albumPhotoList=albums.map(a=>{
+  const photos=Array.isArray(a.photos)?a.photos:Array.isArray(a.images)?a.images:[];
+  const first=photos.map(p=>typeof p==='string'?p:(p?.image_url||p?.url||p?.src||p?.publicUrl||p?.media_url||'')).find(Boolean)||'';
+  const event=projects.find(p=>p.id===a.event_id)||projects.find(p=>p.album_id===a.id);
+  return {...a,cover:first,photoCount:photos.length,eventTitle:event?.title||'Фотоальбом мероприятий'};
+ }).filter(a=>a.cover);
+ $('galleryPreview').innerHTML=albumPhotoList.length?albumPhotoList.slice(0,6).map(a=>'<a class="gallery-album-preview" href="gallery.html?album='+encodeURIComponent(a.id)+'"><div class="gallery-album-preview-cover"><img src="'+esc(a.cover)+'" alt="" loading="lazy"><span>'+a.photoCount+' фото</span></div><div class="gallery-album-preview-copy"><b>'+esc(a.title||'Фотоальбом')+'</b><small>'+esc(a.eventTitle)+'</small></div></a>').join(''):'<p class="empty-state">Фотоальбомы скоро появятся.</p>';
 }
 function storyCollections(){
  const groups=new Map();
