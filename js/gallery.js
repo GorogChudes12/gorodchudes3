@@ -1,4 +1,70 @@
 (() => {
 'use strict';
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));async function load(){const root=document.getElementById('albumGallery');try{const cfg=window.GOROD_CONFIG,db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});const {data:row,error}=await db.from('site_content').select('data').eq('id',1).single();if(error)throw error;const data=row.data||{},albums=data.albums||[],projects=data.projects||[];if(!albums.length){root.innerHTML='<div class="gallery-empty">Альбомы мероприятий появятся здесь после публикации фотографий.</div>';return}root.innerHTML=albums.map(a=>{const p=projects.find(x=>x.id===a.event_id);const photos=a.photos||[];return '<a class="gallery-album-card" href="event.html?id='+encodeURIComponent(a.event_id)+'"><div class="gallery-album-cover">'+(photos[0]?'<img src="'+esc(photos[0].image_url)+'" alt="">':'')+'<span>'+photos.length+' фото</span></div><div class="gallery-album-info"><small>'+esc(p?.date||'МЕРОПРИЯТИЕ')+'</small><h2>'+esc(a.title)+'</h2><p>'+esc(p?.title||'Событие')+'</p></div></a>'}).join('')}catch(e){root.innerHTML='<p class="gallery-empty">Не удалось загрузить альбомы.</p>';console.error(e)}}load();
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let albums=[],projects=[],activeAlbum=null,activePhotoIndex=0;
+const root=$('albumGallery');
+function albumPhotos(album){return Array.isArray(album?.photos)?album.photos.filter(p=>p?.image_url):[]}
+function renderAlbums(){
+  activeAlbum=null;
+  root.className='gallery-album-list';
+  if(!albums.length){root.innerHTML='<div class="gallery-empty">Фотоальбомы мероприятий появятся здесь после публикации фотографий.</div>';return}
+  root.innerHTML=albums.map((a,i)=>{
+    const photos=albumPhotos(a),project=projects.find(p=>p.id===a.event_id);
+    const cover=photos[0]?.image_url;
+    return '<button type="button" class="gallery-album-card" data-album-index="'+i+'" aria-label="Открыть альбом: '+esc(a.title)+'"><div class="gallery-album-cover">'+(cover?'<img src="'+esc(cover)+'" alt="" loading="lazy">':'<span class="album-cover-empty">Фото скоро появятся</span>')+'<span>'+photos.length+' '+plural(photos.length)+'</span></div><div class="gallery-album-info"><small>'+esc(project?.date||'ФОТОАЛЬБОМ')+'</small><h2>'+esc(a.title||'Без названия')+'</h2><p>'+esc(project?.title||'Альбом мероприятий')+'</p></div></button>';
+  }).join('');
+  root.querySelectorAll('[data-album-index]').forEach(button=>button.addEventListener('click',()=>openAlbum(Number(button.dataset.albumIndex))));
+}
+function plural(n){const x=n%10,y=n%100;return x===1&&y!==11?'фото':x>=2&&x<=4&&(y<12||y>14)?'фото':'фото'}
+function openAlbum(index,updateUrl=true){
+  const album=albums[index];if(!album)return;
+  activeAlbum=album;
+  const photos=albumPhotos(album),project=projects.find(p=>p.id===album.event_id);
+  root.className='album-detail';
+  root.innerHTML='<button type="button" class="album-back" id="albumBack"><span aria-hidden="true">←</span> Все альбомы</button><header class="album-detail-heading"><span class="eyebrow">'+esc(project?.date||'ФОТОАЛЬБОМ')+'</span><h2>'+esc(album.title||'Без названия')+'</h2><p>'+esc(project?.title||'')+(project?.title?' · ':'')+photos.length+' фотографий</p></header>'+(photos.length?'<div class="album-photo-grid">'+photos.map((photo,i)=>'<button type="button" class="album-photo" data-photo-index="'+i+'" aria-label="Открыть фотографию '+(i+1)+'"><img src="'+esc(photo.image_url)+'" alt="'+esc(photo.caption||album.title)+'" loading="lazy">'+(photo.caption?'<span>'+esc(photo.caption)+'</span>':'')+'</button>').join('')+'</div>':'<div class="gallery-empty">В этом альбоме пока нет фотографий.</div>');
+  $('albumBack').addEventListener('click',closeAlbum);
+  root.querySelectorAll('[data-photo-index]').forEach(button=>button.addEventListener('click',()=>openPhoto(Number(button.dataset.photoIndex))));
+  if(updateUrl)history.pushState({albumId:album.id},'', '?album='+encodeURIComponent(album.id));
+}
+function closeAlbum(updateUrl=true){
+  activeAlbum=null;renderAlbums();
+  if(updateUrl&&new URLSearchParams(location.search).has('album'))history.pushState({},'','gallery.html');
+}
+function openPhoto(index){
+  const photos=albumPhotos(activeAlbum);if(!photos.length)return;
+  activePhotoIndex=(index+photos.length)%photos.length;
+  const photo=photos[activePhotoIndex];
+  $('albumPhotoImage').src=photo.image_url;
+  $('albumPhotoImage').alt=photo.caption||activeAlbum.title||'Фотография';
+  $('albumPhotoCaption').textContent=photo.caption||activeAlbum.title||'';
+  $('albumPhotoViewer').showModal();
+  const multiple=photos.length>1;
+  $('albumPhotoPrev').hidden=!multiple;$('albumPhotoNext').hidden=!multiple;
+}
+function movePhoto(direction){if(!$('albumPhotoViewer').open)return;openPhoto(activePhotoIndex+direction)}
+function closePhoto(){$('albumPhotoViewer').close();$('albumPhotoImage').removeAttribute('src')}
+$('albumPhotoClose').addEventListener('click',closePhoto);
+$('albumPhotoPrev').addEventListener('click',()=>movePhoto(-1));
+$('albumPhotoNext').addEventListener('click',()=>movePhoto(1));
+$('albumPhotoViewer').addEventListener('click',e=>{if(e.target===$('albumPhotoViewer'))closePhoto()});
+$('albumPhotoViewer').addEventListener('close',()=>{$('albumPhotoImage').removeAttribute('src')});
+document.addEventListener('keydown',e=>{if(!$('albumPhotoViewer').open)return;if(e.key==='ArrowRight')movePhoto(1);if(e.key==='ArrowLeft')movePhoto(-1)});
+window.addEventListener('popstate',()=>{
+  const id=new URLSearchParams(location.search).get('album');
+  if(id){const index=albums.findIndex(a=>String(a.id)===id);if(index>=0)openAlbum(index,false)}
+  else if(activeAlbum)renderAlbums();
+});
+async function load(){
+  try{
+    const cfg=window.GOROD_CONFIG,db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});
+    const {data:row,error}=await db.from('site_content').select('data').eq('id',1).single();
+    if(error)throw error;
+    const data=row.data||{};albums=Array.isArray(data.albums)?data.albums:[];projects=Array.isArray(data.projects)?data.projects:[];
+    const id=new URLSearchParams(location.search).get('album');
+    const index=id?albums.findIndex(a=>String(a.id)===id):-1;
+    if(index>=0)openAlbum(index,false);else renderAlbums();
+  }catch(error){root.innerHTML='<p class="gallery-empty">Не удалось загрузить фотоальбомы. Попробуйте обновить страницу.</p>';console.error(error)}
+}
+load();
 })();
