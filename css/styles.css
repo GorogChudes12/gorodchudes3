@@ -378,3 +378,47 @@ body.story-open{overflow:hidden}
 .album-photo:hover img{transform:scale(1.035)}
 .album-photo span{display:block;padding:9px 10px;font-size:9px;color:#77746b;background:#fff}
 @media(max-width:760px){.gallery-album-list{grid-template-columns:1fr;gap:12px}.gallery-album-cover{height:220px}.album-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.album-photo{border-radius:9px}.album-detail-heading{padding-top:22px}}
+
+
+/* Stories viewer: same controls and visual hierarchy as the main site */
+.story-viewer{position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;padding:0;background:#000;color:#fff}
+.story-viewer[hidden]{display:none!important}
+.story-viewer-card{position:relative;width:min(440px,calc(100vw - 80px));height:min(900px,92dvh);overflow:hidden;border-radius:22px;background:#090909;box-shadow:0 24px 80px #0007}
+.story-viewer-card>img,.story-viewer-card>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#090909}
+.story-viewer-card>img[hidden],.story-viewer-card>video[hidden]{display:none!important}
+.story-progress{position:absolute;z-index:12;top:10px;left:12px;right:12px;height:4px;display:flex;gap:5px;touch-action:pan-y;cursor:grab}
+.story-progress span{position:relative;display:block;flex:1;height:4px;overflow:hidden;border-radius:8px;background:#ffffff75}
+.story-progress span.is-past{background:#fff}
+.story-progress span.is-active{background:#ffffff55}
+.story-progress span i{position:absolute;inset:0;background:#fff;transform:scaleX(0);transform-origin:left}
+.story-topbar{position:absolute;z-index:15;top:23px;left:16px;right:12px;display:flex;align-items:center;gap:5px;color:#fff}
+.story-author{display:flex;flex:1;min-width:0;flex-direction:column;gap:2px;overflow:hidden}
+.story-author b{font-size:14px;font-weight:800;text-shadow:0 1px 5px #000}
+.story-author small{font-size:11px;color:#ffffffc9;text-shadow:0 1px 5px #000}
+.story-sound-toggle,.story-pause-toggle,.story-close{width:36px;height:38px;flex:0 0 36px;padding:0;display:grid;place-items:center;border:0;background:transparent;color:#fff;cursor:pointer;text-shadow:0 1px 5px #000}
+.story-sound-toggle svg,.story-pause-toggle svg{width:23px;height:23px}
+.story-close{font-size:31px;font-weight:300;line-height:1}
+.story-sound-toggle[hidden],.story-pause-toggle[hidden]{display:none!important}
+.story-viewer-overlay{position:absolute;z-index:5;left:8%;right:8%;text-align:center;font-weight:800;line-height:1.2;text-shadow:0 3px 12px #000d;pointer-events:none;white-space:pre-wrap}
+.story-viewer-overlay[data-position=top]{top:17%;bottom:auto}
+.story-viewer-overlay[data-position=center]{top:50%;bottom:auto;transform:translateY(-50%)}
+.story-viewer-overlay[data-position=bottom]{top:auto;bottom:15%}
+.story-viewer-caption{display:none}
+.story-bottom-bar{position:absolute;z-index:15;left:18px;right:18px;bottom:max(18px,env(safe-area-inset-bottom));display:flex;justify-content:flex-end}
+.story-like-row{display:flex;align-items:center}
+.story-like-button{width:46px;height:46px;display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:transparent;color:#fff;cursor:pointer}
+.story-like-button svg{width:25px;height:25px}
+.story-like-button span{font-size:12px;font-weight:800}
+.story-heart-icon{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.story-heart-icon.is-liked{fill:#ff365f;stroke:#ff365f}
+.story-like-button.is-liked{color:#ff365f}
+.story-tap-zone{position:absolute;z-index:8;top:60px;bottom:65px;width:42%;cursor:pointer}
+.story-tap-left{left:0}.story-tap-right{right:0}
+.story-viewer.story-holding .story-progress i{animation-play-state:paused!important}
+.story-viewer.story-enter{animation:story-backdrop-in .25s ease both}
+.story-viewer.story-enter .story-viewer-card{animation:story-card-pop .35s ease both}
+@keyframes story-backdrop-in{from{opacity:0}to{opacity:1}}
+@keyframes story-card-pop{from{transform:scale(.97);opacity:.7}to{transform:scale(1);opacity:1}}
+.story-viewer.story-video-progress .story-progress span.is-active i{transform-origin:left}
+@media(max-width:700px){.story-viewer{padding:0}.story-viewer-card{width:100vw;height:100dvh;border-radius:0}.story-topbar{left:18px;right:12px}.story-bottom-bar{left:18px;right:18px}.story-progress{top:max(10px,env(safe-area-inset-top));left:14px;right:14px}}
+@media(min-width:701px){.story-topbar{top:12px;left:12px;right:12px}.story-bottom-bar{bottom:18px}}
