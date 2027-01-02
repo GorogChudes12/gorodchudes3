@@ -36,7 +36,7 @@
       const hmacKey = await crypto.subtle.importKey('raw', derived, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
       const signature = new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey, new TextEncoder().encode(username + '.' + challenge.nonce)));
       let binary = ''; signature.forEach(byte => binary += String.fromCharCode(byte));
-      const proof = btoa(binary).replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_');
+      const proof = btoa(binary).replaceAll('=', '').replaceAll('+', '-').replaceAll('/', '_');
       const result = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, nonce: challenge.nonce, proof }) });
       setToken(result.token);
       return result.user;
