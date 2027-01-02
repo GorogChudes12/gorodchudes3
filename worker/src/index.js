@@ -267,7 +267,7 @@ export default {
         if (!title || !message) return withCors(json({ error: "Заполните заголовок и текст" }, 400), request, env);
         const push = await callSupabaseFunction("send-notifications", { title, message, url: target }, env);
         const broadcastId = id(), createdAt = new Date().toISOString();
-        await env.DB.prepare("undefined")
+        await env.DB.prepare("INSERT INTO broadcasts (id, title, message, url, sent, failed, removed, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
           .bind(broadcastId, title, message, target, Number(push.sent || 0), Number(push.failed || 0), Number(push.removed || 0), createdAt, admin.username).run();
         return withCors(json({ ok: true, id: broadcastId, created_at: createdAt, push }), request, env);
       }
