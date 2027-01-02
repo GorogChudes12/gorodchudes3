@@ -889,6 +889,24 @@
     });
   }
   function initAdmin() {
+    const mediaMigrationCard=$('mediaMigrationCard'),migrateMediaButton=$('migrateLegacyMedia'),migrateMediaStatus=$('migrateLegacyMediaStatus');
+    if(mediaMigrationCard)mediaMigrationCard.hidden=!api?.configured;
+    if(migrateMediaButton)migrateMediaButton.addEventListener('click',async()=>{
+      if(!api?.configured)return;
+      if(!confirm('Скопировать все найденные публичные фотографии и видео из Supabase Storage в новое хранилище? Старые файлы останутся на месте до проверки.'))return;
+      migrateMediaButton.disabled=true;
+      if(migrateMediaStatus)migrateMediaStatus.textContent='Переносим файлы. Не закрывай страницу…';
+      try{
+        const result=await api.migrateLegacyMedia();
+        await loadRemoteData();render();
+        const size=(Number(result.bytes||0)/1024/1024).toFixed(1);
+        if(migrateMediaStatus)migrateMediaStatus.textContent='Готово: перенесено файлов '+(result.files||0)+', объём '+size+' МБ. Старые копии пока сохранены.';
+        notify('Медиа перенесены в новое хранилище. Проверь страницы сайта перед удалением старых файлов.');
+      }catch(error){
+        if(migrateMediaStatus)migrateMediaStatus.textContent='Перенос не завершён: '+(error.message||'ошибка сервера');
+        notify('Не удалось перенести старые файлы: '+(error.message||'ошибка сервера'));
+      }finally{migrateMediaButton.disabled=false;}
+    });
     const analyticsRefresh = $('analyticsRefresh');
     if (analyticsRefresh) analyticsRefresh.addEventListener('click', loadSiteAnalytics);
     const menuToggle=$('adminMenuToggle');
