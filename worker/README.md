@@ -64,8 +64,9 @@ Backend-контур интегрирован в CMS для контента, м
 
 - Развёрнута Edge Function `worker-push-bridge`, `verify_jwt=false`; доступ защищён собственной HMAC-подписью, а не открытым публичным вызовом.
 - Создана `public.push_bridge_nonces` с включённым RLS и закрытым доступом для `anon`/`authenticated`; `service_role` получил только необходимые `INSERT` и `DELETE`.
+- В `admin_push_subscriptions` добавлен обязательный `admin_username`, существующие пять подписок сопоставлены с логином. `admin_user_id` стал nullable для новых Worker-подписок; старый RPC продолжает заполнять оба поля.
 - Удалён внешний ключ `idea_push_subscriptions.idea_id → idea_submissions.id`: после переноса идей их UUID принадлежат D1, а не старой таблице Supabase.
-- Подписки `push_subscriptions`, `admin_push_subscriptions`, `idea_push_subscriptions` и VAPID-ключи остаются в Supabase.
+- Подписки `push_subscriptions`, `admin_push_subscriptions`, `idea_push_subscriptions` и VAPID-ключи остаются в Supabase. Для админских подписок добавлено поле `admin_username`; Worker-мост использует его и не зависит от Supabase Auth.
 - Общий секрет `PUSH_BRIDGE_SECRET` ещё требуется добавить вручную в Supabase Edge Function Secrets и Cloudflare Worker Secrets. Пока этого не сделано, отправка из Worker не активируется.
 
 Не добавляйте токены в `js/config.js`, HTML или любые публичные файлы.
