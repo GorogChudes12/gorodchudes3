@@ -54,19 +54,6 @@ CREATE TABLE IF NOT EXISTS admin_activity (
 );
 CREATE INDEX IF NOT EXISTS idx_admin_activity_created ON admin_activity(created_at DESC);
 
--- Push subscriptions are deliberately separate from public GitHub content.
--- The initial migration can continue using the existing Supabase push service.
-CREATE TABLE IF NOT EXISTS push_subscriptions (
-  id TEXT PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('visitor', 'admin', 'idea')),
-  owner_id TEXT NOT NULL DEFAULT '',
-  endpoint TEXT NOT NULL UNIQUE,
-  p256dh TEXT NOT NULL,
-  auth TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS admin_sessions (
   token_id TEXT PRIMARY KEY,
   username TEXT NOT NULL,
