@@ -107,6 +107,43 @@ async function githubRequest(path, env, options = {}) {
   if (!response.ok) throw new Error("GitHub API " + response.status + ": " + (data.message || body.slice(0, 300)));
   return data;
 }
+async function supabaseRest(path, env, options = {}) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw new Error("Worker secrets SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not configured");
+  const response = await fetch(env.SUPABASE_URL.replace(/\\/+$/, "") + path, {
+    ...options,
+    headers: {
+      "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
+      "authorization": "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY,
+      "content-type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+  const body = await response.text();
+  let data = null;
+  try { data = body ? JSON.parse(body) : null; } catch {}
+  if (!response.ok) throw new Error("Supabase API " + response.status + ": " + (data?.message || body.slice(0, 300)));
+  return data;
+}
+async function callSupabaseFunction(name, body, env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.SUPABASE_WORKER_SECRET) {
+    throw new Error("Worker push integration secrets are not configured");
+  }
+  const response = await fetch(env.SUPABASE_URL.replace(/\\/+$/, "") + "/functions/v1/" + name, {
+    method: "POST",
+    headers: {
+      "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
+      "authorization": "Bearer " + env.SUPABASE_SERVICE_ROLE_KEY,
+      "x-worker-secret": env.SUPABASE_WORKER_SECRET,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+  const raw = await response.text();
+  let data = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch {}
+  if (!response.ok) throw new Error("Push function " + name + " returned " + response.status + ": " + (data.error || raw.slice(0, 250)));
+  return data;
+}
 async function readManifest(env) {
   const branch = encodeURIComponent(env.GITHUB_BRANCH || "main");
   const path = encodeURIComponent(env.GITHUB_MANIFEST_PATH || "data/site-content.json").replace(/%2F/g, "/");
