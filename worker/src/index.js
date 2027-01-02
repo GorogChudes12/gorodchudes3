@@ -281,11 +281,17 @@ export default {
       }
       if (request.method === "GET" && path === "/api/likes") {
         const ids = (url.searchParams.get("ids") || "").split(",").filter(Boolean).slice(0, 100);
-        if (!ids.length) return withCors(json({}), request, env);
+        const visitorId = String(url.searchParams.get("visitor_id") || "").slice(0, 120);
+        if (!ids.length) return withCors(json({ counts: {}, likedIds: [] }), request, env);
         const placeholders = ids.map(() => "?").join(",");
         const rows = await env.DB.prepare("SELECT story_id, COUNT(*) AS likes FROM story_likes WHERE story_id IN (" + placeholders + ") GROUP BY story_id").bind(...ids).all();
         const counts = Object.fromEntries((rows.results || []).map(row => [row.story_id, row.likes]));
-        return withCors(json(counts), request, env);
+        let likedIds = [];
+        if (visitorId) {
+          const liked = await env.DB.prepare("SELECT story_id FROM story_likes WHERE visitor_id = ? AND story_id IN (" + placeholders + ")").bind(visitorId, ...ids).all();
+          likedIds = (liked.results || []).map(row => row.story_id);
+        }
+        return withCors(json({ counts, likedIds }), request, env);
       }
       if (request.method === "POST" && path === "/api/likes") {
         const body = await request.json();
