@@ -867,7 +867,7 @@
         await showAdminGreeting(sessionData.session.user);
         initAdmin();
       } catch (loginError) {
-        if (api?.configured) api.logout();
+        if (api?.configured) await api.logout();
         if (supabase) await supabase.auth.signOut();
         error.textContent = loginError?.message || 'Не удалось войти. Проверьте логин и пароль.';
         error.hidden = false;
@@ -877,7 +877,7 @@
     });
     $('adminLogout').addEventListener('click', async () => {
       if (supabase) await supabase.auth.signOut();
-      if (api?.configured) api.logout();
+      if (api?.configured) await api.logout();
       workspace.hidden = true;
       const headerTabs = $('adminHeaderTabs'); if (headerTabs) headerTabs.hidden = true;
       const menuToggle = $('adminMenuToggle'); if (menuToggle) { menuToggle.hidden = true; menuToggle.setAttribute('aria-expanded','false'); }
