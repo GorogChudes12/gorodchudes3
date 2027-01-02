@@ -78,12 +78,15 @@ async function requireAdmin(request, env) {
     return { username: data.sub, fullName: data.name || data.sub, jti: data.jti };
   } catch { return null; }
 }
-async function verifyPassword(password, record) {
-  if (!record?.salt || !record?.hash) return false;
-  const iterations = Math.max(100000, Math.min(600000, Number(record.iterations) || 310000));
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: fromBase64(record.salt), iterations, hash: "SHA-256" }, key, 256);
-  const actual = new Uint8Array(bits), expected = fromBase64(record.hash);
+function fromBase64Url(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  return fromBase64(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+}
+async function verifyProof(proof, username, nonce, record) {
+  if (!record?.hash) return false;
+  const key = await crypto.subtle.importKey("raw", fromBase64(record.hash), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const expected = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(username + "." + nonce)));
+  const actual = fromBase64Url(proof);
   if (actual.length !== expected.length) return false;
   let diff = 0;
   for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ expected[i];
@@ -220,20 +223,37 @@ export default {
       if (request.method === "GET" && path.startsWith("/media/")) {
         return withCors(await handleMedia(request, env, decodeURIComponent(path.slice(7))), request, env);
       }
+      if (request.method === "POST" && path === "/api/auth/challenge") {
+        const body = await request.json();
+        const username = String(body.username || "").trim();
+        let admins = [];
+        try { admins = JSON.parse(env.ADMIN_USERS_JSON || "[]"); } catch {}
+        const record = admins.find(item => item.username === username);
+        if (!record?.salt || !record?.hash) return withCors(json({ error: "Неверный логин или пароль" }, 401), request, env);
+        const nonce = crypto.randomUUID();
+        const now = new Date();
+        await env.DB.prepare("INSERT INTO auth_challenges (nonce, username, expires_at, created_at) VALUES (?, ?, ?, ?)")
+          .bind(nonce, username, new Date(now.getTime() + 2 * 60 * 1000).toISOString(), now.toISOString()).run();
+        return withCors(json({ nonce, salt: record.salt, iterations: Number(record.iterations) || 310000 }), request, env);
+      }
       if (request.method === "POST" && path === "/api/auth/login") {
         const body = await request.json();
         const username = String(body.username || "").trim();
-        const password = String(body.password || "");
-        if (!username || !password || password.length > 256) return withCors(json({ error: "Введите логин и пароль" }, 400), request, env);
+        const nonce = String(body.nonce || "");
+        const proof = String(body.proof || "");
+        if (!username || !nonce || !proof || proof.length > 200) return withCors(json({ error: "Введите логин и повторите вход" }, 400), request, env);
         const ip = request.headers.get("CF-Connecting-IP") || "unknown";
         const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
         const attempts = await env.DB.prepare("SELECT COUNT(*) AS count FROM auth_attempts WHERE ip_address = ? AND attempted_at >= ?").bind(ip, since).first();
         if (Number(attempts?.count || 0) >= 5) return withCors(json({ error: "Слишком много попыток. Подождите 15 минут." }, 429), request, env);
         await env.DB.prepare("INSERT INTO auth_attempts (ip_address, attempted_at) VALUES (?, ?)").bind(ip, new Date().toISOString()).run();
+        const challenge = await env.DB.prepare("SELECT nonce,username,expires_at,used_at FROM auth_challenges WHERE nonce = ? AND username = ?").bind(nonce, username).first();
+        if (!challenge || challenge.used_at || challenge.expires_at <= new Date().toISOString()) return withCors(json({ error: "Срок входа истёк. Повторите попытку." }, 401), request, env);
+        await env.DB.prepare("UPDATE auth_challenges SET used_at = ? WHERE nonce = ? AND used_at IS NULL").bind(new Date().toISOString(), nonce).run();
         let admins = [];
         try { admins = JSON.parse(env.ADMIN_USERS_JSON || "[]"); } catch {}
         const admin = admins.find(item => item.username === username);
-        if (!admin || !(await verifyPassword(password, admin))) return withCors(json({ error: "Неверный логин или пароль" }, 401), request, env);
+        if (!admin || !(await verifyProof(proof, username, nonce, admin))) return withCors(json({ error: "Неверный логин или пароль" }, 401), request, env);
         if (!env.SESSION_SECRET) return withCors(json({ error: "Сервер авторизации ещё не настроен" }, 503), request, env);
         const session = await issueSession(admin, env);
         await env.DB.prepare("INSERT INTO admin_sessions (token_id, username, expires_at, created_at) VALUES (?, ?, ?, ?)")
