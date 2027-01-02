@@ -958,30 +958,60 @@
       root.querySelectorAll('[data-delete-story]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить эту историю?'))return;const previous=[...(data.stories||[])],removed=previous.find(s=>s.id===b.dataset.deleteStory);data.stories=previous.filter(s=>s.id!==b.dataset.deleteStory);if(await save('История удалена.')){await cleanupRemovedMedia(removed);renderStoriesAdmin();}else data.stories=previous;});
     }
     async function loadIdeas(){
-      const root=$('ideaAdminList');if(!root||!supabase)return;
-      const {data:ideas,error}=await supabase.from('idea_submissions').select('*').order('created_at',{ascending:false});
-      if(error){root.innerHTML='<p class="admin-help">Не удалось загрузить идеи. Проверьте SQL-политики Supabase.</p>';console.error(error);return;}
-      root.innerHTML=ideas.length?ideas.map(i=>`<article class="idea-admin-item"><div class="idea-admin-top"><b>${esc(i.name)} ${i.school_class?`· ${esc(i.school_class)}`:''}</b><span class="idea-category">${i.category==='website'?'Идея для сайта':'Идея для школы'}</span><span class="idea-status idea-status-${esc(i.status)}">${i.status==='pending'?'На рассмотрении':i.status==='approved'?'Одобрена':'Отклонена'}</span></div><p>${esc(i.message)}</p><small>${new Date(i.created_at).toLocaleString('ru-RU')}</small><div class="idea-admin-actions">${i.status!=='approved'?`<button type="button" data-idea-status="approved" data-idea-id="${i.id}">Одобрить</button>`:''}${i.status!=='rejected'?`<button type="button" data-idea-status="rejected" data-idea-id="${i.id}">Отклонить</button>`:''}<button type="button" class="delete-link" data-idea-delete="${i.id}">Удалить</button></div></article>`).join(''):'<p class="admin-help">Пока никто не предложил идею.</p>';
+      const root=$('ideaAdminList');if(!root)return;
+      const workerMode=!!window.GOROD_API?.configured;
+      let ideas=[];
+      try{
+        if(workerMode)ideas=await window.GOROD_API.get('/api/admin/ideas');
+        else{
+          if(!supabase){root.innerHTML='<p class="admin-help">Сервис идей недоступен.</p>';return;}
+          const result=await supabase.from('idea_submissions').select('*').order('created_at',{ascending:false});
+          if(result.error)throw result.error;
+          ideas=result.data||[];
+        }
+      }catch(error){
+        root.innerHTML='<p class="admin-help">Не удалось загрузить идеи. '+esc(error.message||'Проверьте соединение.')+'</p>';
+        console.error('Ideas load failed:',error);return;
+      }
+      root.innerHTML=ideas.length?ideas.map(i=>`<article class="idea-admin-item"><div class="idea-admin-top"><b>${esc(i.name)} ${i.school_class?`· ${esc(i.school_class)}`:''}</b><span class="idea-category">${i.category==='website'?'Идея для сайта':'Идея для школы'}</span><span class="idea-status idea-status-${esc(i.status)}">${i.status==='pending'?'На рассмотрении':i.status==='approved'?'Одобрена':'Отклонена'}</span></div><p>${esc(i.message)}</p><small>${new Date(i.created_at).toLocaleString('ru-RU')}</small><div class="idea-admin-actions">${i.status!=='approved'?'<button type="button" data-idea-status="approved" data-idea-id="'+esc(i.id)+'">Одобрить</button>':''}${i.status!=='rejected'?'<button type="button" data-idea-status="rejected" data-idea-id="'+esc(i.id)+'">Отклонить</button>':''}<button type="button" class="delete-link" data-idea-delete="${esc(i.id)}">Удалить</button></div></article>`).join(''):'<p class="admin-help">Пока никто не предложил идею.</p>';
       root.querySelectorAll('[data-idea-status]').forEach(b=>b.onclick=async()=>{
         const nextStatus=b.dataset.ideaStatus,ideaId=b.dataset.ideaId;
-        const {error}=await supabase.from('idea_submissions').update({status:nextStatus}).eq('id',ideaId);
-        if(error){notify('Не удалось изменить статус идеи: '+error.message);return;}
-        if(nextStatus==='approved'){
-          notify('Идея одобрена. Отправляем автору уведомление…');
-          try{
-            const {data:pushResult,error:pushError}=await supabase.functions.invoke('send-idea-approval',{body:{idea_id:ideaId}});
-            if(pushError)throw pushError;
-            if(pushResult?.sent)notify('Идея одобрена и опубликована. Автору отправлено push-уведомление.');
-            else if(pushResult?.subscribed===false)notify('Идея одобрена и опубликована. Автор не включил уведомления.');
-            else notify('Идея одобрена и опубликована.');
-          }catch(pushError){
-            console.warn('Не удалось отправить уведомление автору:',pushError);
-            notify('Идея одобрена и опубликована, но уведомление автору не отправлено.');
+        b.disabled=true;
+        try{
+          if(workerMode)await window.GOROD_API.patch('/api/admin/ideas/'+encodeURIComponent(ideaId),{status:nextStatus});
+          else{
+            const {error}=await supabase.from('idea_submissions').update({status:nextStatus}).eq('id',ideaId);
+            if(error)throw error;
           }
-        }else notify('Статус идеи обновлён.');
-        loadIdeas();
+          if(nextStatus==='approved'&&!workerMode){
+            notify('Идея одобрена. Отправляем автору уведомление…');
+            try{
+              const {data:pushResult,error:pushError}=await supabase.functions.invoke('send-idea-approval',{body:{idea_id:ideaId}});
+              if(pushError)throw pushError;
+              if(pushResult?.sent)notify('Идея одобрена и опубликована. Автору отправлено push-уведомление.');
+              else if(pushResult?.subscribed===false)notify('Идея одобрена и опубликована. Автор не включил уведомления.');
+              else notify('Идея одобрена и опубликована.');
+            }catch(pushError){
+              console.warn('Не удалось отправить уведомление автору:',pushError);
+              notify('Идея одобрена и опубликована, но уведомление автору не отправлено.');
+            }
+          }else if(nextStatus==='approved'&&workerMode)notify('Идея одобрена и опубликована. Push-уведомление автору будет подключено отдельным этапом.');
+          else notify('Статус идеи обновлён.');
+          await loadIdeas();
+        }catch(error){notify('Не удалось изменить статус идеи: '+(error.message||'ошибка'));b.disabled=false;}
       });
-      root.querySelectorAll('[data-idea-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить предложение?'))return;const {error}=await supabase.from('idea_submissions').delete().eq('id',b.dataset.ideaDelete);if(error){notify('Не удалось удалить идею: '+error.message);return;}loadIdeas();});
+      root.querySelectorAll('[data-idea-delete]').forEach(b=>b.onclick=async()=>{
+        if(!confirm('Удалить предложение?'))return;
+        b.disabled=true;
+        try{
+          if(workerMode)await window.GOROD_API.delete('/api/admin/ideas/'+encodeURIComponent(b.dataset.ideaDelete));
+          else{
+            const {error}=await supabase.from('idea_submissions').delete().eq('id',b.dataset.ideaDelete);
+            if(error)throw error;
+          }
+          notify('Предложение удалено.');await loadIdeas();
+        }catch(error){notify('Не удалось удалить идею: '+(error.message||'ошибка'));b.disabled=false;}
+      });
     }
     const storyFile=$('storyFile');
     const storyStage=$('storyEditorStage'), storyText=$('storyOverlayText'), storyTextPreview=$('storyTextPreview');
