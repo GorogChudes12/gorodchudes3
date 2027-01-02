@@ -365,6 +365,7 @@ async function handle(request, env) {
     }catch(error){return fail("Не удалось отправить рассылку: "+error.message,502);}
   }
   if (path === "/api/admin/migrate-storage-media" && request.method === "POST") {
+    if(await rateLimited(request,env,"media-migration",2,3600))return fail("Повторный перенос можно запустить не чаще двух раз в час.",429);
     try{return json(await migrateSupabaseMedia(env));}
     catch(error){return fail("Перенос старых фотографий не завершён: "+error.message,502);}
   }
