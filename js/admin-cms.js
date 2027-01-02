@@ -188,7 +188,7 @@
   let activeMemoryId=null;
   let storyAutoCloseTimer=null;
   let storyAutoCloseRemaining=5000,storyAutoCloseStartedAt=0,storyHoldActive=false,storyHoldWasPlaying=false;
-  let storyLikes={};
+  let storyLikes={},storyLikeCounts={},storyLikedByMe={};
   let storyVisitorId='';
   function getStoryVisitorId(){
     if(storyVisitorId)return storyVisitorId;
@@ -203,19 +203,30 @@
   function updateStoryLikeUI(){
     const stories=sortedStories(),story=stories[activeStoryIndex],button=$('storyLikeButton'),count=$('storyLikeCount');
     if(!story||!button||!count)return;
-    const likes=storyLikes[story.id]||[];
-    const liked=likes.includes(getStoryVisitorId());
+    const workerMode=!!window.GOROD_API?.configured,likes=storyLikes[story.id]||[];
+    const liked=workerMode?!!storyLikedByMe[story.id]:likes.includes(getStoryVisitorId());
     button.classList.toggle('is-liked',liked);
     const heart=button.querySelector('.story-heart-icon');
     if(heart)heart.classList.toggle('is-liked',liked);
     button.setAttribute('aria-pressed',String(liked));
-    count.textContent=String(likes.length);
-    button.disabled=!supabase;
+    count.textContent=String(workerMode?(storyLikeCounts[story.id]||0):likes.length);
+    button.disabled=!supabase&&!workerMode;
   }
   async function loadStoryLikes(){
-    if(!supabase)return;
     const ids=sortedStories().map(s=>s.id).filter(Boolean);
     if(!ids.length)return;
+    if(window.GOROD_API?.configured){
+      try{
+        const params=new URLSearchParams({story_ids:ids.join(','),visitor_id:getStoryVisitorId()});
+        const result=await window.GOROD_API.get('/api/likes?'+params.toString());
+        storyLikeCounts=result.counts||{};
+        storyLikedByMe=Object.fromEntries((result.liked||[]).map(id=>[id,true]));
+        updateStoryLikeUI();
+        document.querySelectorAll('[data-story-like-count]').forEach(el=>{el.textContent=String(storyLikeCounts[el.dataset.storyLikeCount]||0);});
+      }catch(error){console.warn('Не удалось загрузить лайки историй:',error.message);}
+      return;
+    }
+    if(!supabase)return;
     const {data:rows,error}=await supabase.from('story_likes').select('story_id,visitor_id').in('story_id',ids);
     if(error){console.warn('Не удалось загрузить лайки историй:',error.message);return;}
     storyLikes={};
@@ -224,17 +235,26 @@
     document.querySelectorAll('[data-story-like-count]').forEach(el=>{el.textContent=String((storyLikes[el.dataset.storyLikeCount]||[]).length);});
   }
   async function toggleStoryLike(){
-    const story=sortedStories()[activeStoryIndex];if(!story||!supabase)return;
+    const story=sortedStories()[activeStoryIndex],workerMode=!!window.GOROD_API?.configured;
+    if(!story||(!supabase&&!workerMode))return;
     const visitor=getStoryVisitorId(),likes=storyLikes[story.id]||[];
-    const alreadyLiked=likes.includes(visitor);
+    const alreadyLiked=workerMode?!!storyLikedByMe[story.id]:likes.includes(visitor);
     const button=$('storyLikeButton');if(button)button.disabled=true;
-    const result=alreadyLiked
-      ?await supabase.from('story_likes').delete().eq('story_id',story.id).eq('visitor_id',visitor)
-      :await supabase.from('story_likes').insert({story_id:story.id,visitor_id:visitor});
-    if(result.error){console.error('Story like error:',result.error);if(button)button.disabled=false;return;}
-    storyLikes[story.id]=alreadyLiked?likes.filter(id=>id!==visitor):[...likes,visitor];
-    updateStoryLikeUI();
-    if(!alreadyLiked&&button){button.classList.remove('like-pop');void button.offsetWidth;button.classList.add('like-pop');}
+    try{
+      if(workerMode){
+        const result=await window.GOROD_API.post('/api/likes',{story_id:story.id,visitor_id:visitor});
+        storyLikedByMe[story.id]=!!result.liked;
+        storyLikeCounts[story.id]=Math.max(0,(storyLikeCounts[story.id]||0)+(result.liked?1:-1));
+      }else{
+        const result=alreadyLiked
+          ?await supabase.from('story_likes').delete().eq('story_id',story.id).eq('visitor_id',visitor)
+          :await supabase.from('story_likes').insert({story_id:story.id,visitor_id:visitor});
+        if(result.error)throw result.error;
+        storyLikes[story.id]=alreadyLiked?likes.filter(id=>id!==visitor):[...likes,visitor];
+      }
+      updateStoryLikeUI();
+      if(!alreadyLiked&&button){button.classList.remove('like-pop');void button.offsetWidth;button.classList.add('like-pop');}
+    }catch(error){console.error('Story like error:',error);if(button)button.disabled=false;}
   }
   function renderStories(){
     const rail=$('storiesRail');if(!rail)return;const memories=storyMemories(),section=rail.closest('.stories-section');
@@ -356,7 +376,7 @@
   if(ideaForm)ideaForm.addEventListener('submit',async e=>{
     e.preventDefault();
     const notice=$('ideaFormNotice'),button=ideaForm.querySelector('button[type="submit"]');
-    if(!supabase){
+    if(!supabase&&!window.GOROD_API?.configured){
       if(notice)notice.textContent='Отправка временно недоступна. Попробуй немного позже.';
       return;
     }
@@ -378,13 +398,15 @@
     if(button)button.disabled=true;
     if(notice)notice.textContent='Отправляем…';
     try{
-      const {data:createdIdea,error}=await supabase.from('idea_submissions').insert(payload).select('id').single();
-      if(error)throw error;
-      try{
-        const {error:notifyError}=await supabase.functions.invoke('send-idea-notification',{body:{idea_id:createdIdea?.id}});
-        if(notifyError)console.warn('Уведомление администраторам об идее не отправлено:',notifyError.message);
-      }catch(notifyError){
-        console.warn('Не удалось вызвать уведомление об идее:',notifyError);
+      const createdIdea=window.GOROD_API?.configured
+        ?await window.GOROD_API.post('/api/ideas',payload)
+        :(await supabase.from('idea_submissions').insert(payload).select('id').single()).data;
+      if(!createdIdea?.idea_id&&!createdIdea?.id)throw new Error('Сервер не вернул идентификатор идеи.');
+      if(!window.GOROD_API?.configured){
+        try{
+          const {error:notifyError}=await supabase.functions.invoke('send-idea-notification',{body:{idea_id:createdIdea?.id}});
+          if(notifyError)console.warn('Уведомление администраторам об идее не отправлено:',notifyError.message);
+        }catch(notifyError){console.warn('Не удалось вызвать уведомление об идее:',notifyError);}
       }
       ideaForm.reset();
       if(notice)notice.textContent='Спасибо! Идея отправлена администраторам на рассмотрение.';
