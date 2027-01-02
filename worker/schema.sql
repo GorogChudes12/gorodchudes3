@@ -58,3 +58,13 @@ CREATE INDEX IF NOT EXISTS idx_site_visits_date
 
 CREATE INDEX IF NOT EXISTS idx_site_visits_visitor
   ON site_visits(visitor_id, visited_at DESC);
+
+CREATE TABLE IF NOT EXISTS api_rate_limits (
+  bucket_key TEXT PRIMARY KEY,
+  action TEXT NOT NULL,
+  window_start INTEGER NOT NULL,
+  request_count INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_rate_limits_window
+  ON api_rate_limits(window_start);
