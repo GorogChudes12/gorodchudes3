@@ -891,6 +891,25 @@
     });
     const makeId=prefix=>prefix+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
     const val=id=>$(id).value.trim();
+    function collectWorkerMediaPaths(value, paths=new Set()) {
+      if(typeof value==='string') {
+        try {
+          const url=new URL(value,window.location.href);
+          const marker='/gorodchudes3/uploads/';
+          const index=url.pathname.indexOf(marker);
+          if(url.hostname==='gorogchudes12.github.io'&&index>=0)paths.add(decodeURIComponent(url.pathname.slice(index+1)));
+        } catch {}
+      } else if(Array.isArray(value)) value.forEach(item=>collectWorkerMediaPaths(item,paths));
+      else if(value&&typeof value==='object') Object.values(value).forEach(item=>collectWorkerMediaPaths(item,paths));
+      return [...paths];
+    }
+    async function cleanupRemovedMedia(value) {
+      if(!window.GOROD_API?.configured)return;
+      for(const path of collectWorkerMediaPaths(value)) {
+        try { await window.GOROD_API.deleteUpload(path); }
+        catch(error) { console.info('Медиафайл оставлен, так как он ещё используется или не может быть удалён:',path,error.message); }
+      }
+    }
     async function uploadMediaFile(file, folder='uploads') {
       if(window.GOROD_API?.configured) {
         const result=await window.GOROD_API.upload('/api/admin/upload',file,folder);
@@ -934,7 +953,7 @@
       groups.forEach(g=>g.stories.sort((x,y)=>(x.memory_order??0)-(y.memory_order??0)||(x.created_at||'').localeCompare(y.created_at||'')));
       root.innerHTML=[...groups.entries()].map(([id,g])=>'<section class="story-collection-admin"><div class="story-collection-admin-head"><b>'+esc(g.title)+'</b><small>'+g.stories.length+' '+(g.stories.length===1?'история':'историй')+'</small></div>'+g.stories.map(s=>'<div class="admin-list-row"><div><b>'+esc(s.title||'История')+'</b><small>'+(s.media_type==='video'?'Видео':'Фото')+' · '+(s.created_at?new Date(s.created_at).toLocaleDateString('ru-RU'):'')+'</small></div><div class="admin-row-actions"><button type="button" data-edit-story="'+esc(s.id)+'">Изменить</button><button type="button" class="delete-link" data-delete-story="'+esc(s.id)+'">Удалить</button></div></div>').join('')+'</section>').join('')||'<p class="admin-help">Коллекций пока нет.</p>';
       root.querySelectorAll('[data-edit-story]').forEach(b=>b.onclick=()=>editStory(b.dataset.editStory));
-      root.querySelectorAll('[data-delete-story]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить эту историю?'))return;const previous=[...(data.stories||[])];data.stories=data.stories.filter(s=>s.id!==b.dataset.deleteStory);if(await save('История удалена.'))renderStoriesAdmin();else data.stories=previous;});
+      root.querySelectorAll('[data-delete-story]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить эту историю?'))return;const previous=[...(data.stories||[])],removed=previous.find(s=>s.id===b.dataset.deleteStory);data.stories=previous.filter(s=>s.id!==b.dataset.deleteStory);if(await save('История удалена.')){await cleanupRemovedMedia(removed);renderStoriesAdmin();}else data.stories=previous;});
     }
     async function loadIdeas(){
       const root=$('ideaAdminList');if(!root||!supabase)return;
@@ -1044,7 +1063,7 @@
       const root=$('albumAdminList'),select=$('albumEvent');if(!root||!select)return;
       select.innerHTML=data.projects.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.title)+'</option>').join('')||'<option value="">Сначала создайте событие</option>';
       root.innerHTML=(data.albums||[]).map(a=>{const p=data.projects.find(x=>x.id===a.event_id);return '<div class="admin-list-row"><div><b>'+esc(a.title)+'</b><small>'+esc(p?.title||'Событие не найдено')+' · '+(a.photos||[]).length+' фото</small></div><button class="delete-link" type="button" data-delete-album="'+esc(a.id)+'">Удалить</button></div>';}).join('')||'<p class="admin-help">Альбомов пока нет.</p>';
-      root.querySelectorAll('[data-delete-album]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить альбом? Фотографии из хранилища останутся, но альбом исчезнет с сайта.'))return;const previous=clone(data.albums||[]);data.albums=(data.albums||[]).filter(a=>a.id!==b.dataset.deleteAlbum);data.projects=data.projects.map(p=>p.album_id===b.dataset.deleteAlbum?({...p,album_id:''}):p);if(await save('Альбом удалён.'))renderAdmin();else data.albums=previous;});
+      root.querySelectorAll('[data-delete-album]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить альбом? Неиспользуемые фотографии будут удалены из нового хранилища.'))return;const previous=clone(data.albums||[]),removed=previous.find(a=>a.id===b.dataset.deleteAlbum);data.albums=previous.filter(a=>a.id!==b.dataset.deleteAlbum);data.projects=data.projects.map(p=>p.album_id===b.dataset.deleteAlbum?({...p,album_id:''}):p);if(await save('Альбом удалён.')){await cleanupRemovedMedia(removed);renderAdmin();}else data.albums=previous;});
     }
     const albumForm=$('albumForm');
     if(albumForm){
@@ -1078,10 +1097,10 @@
       renderStoriesAdmin();
       renderAlbumsAdmin();
       document.querySelectorAll('[data-edit-member]').forEach(b=>b.onclick=()=>{const m=data.members.find(x=>x.id===b.dataset.editMember);if(!m)return;Object.entries({memberId:m.id,memberName:m.name,memberRole:m.role,memberKind:m.kind,memberClass:m.schoolClass,memberCommittee:m.committee,memberQuote:m.quote||m.bio,memberPhoto:m.photo_url}).forEach(([id,v])=>$(id).value=v||'');$('memberPreview').src=m.photo_url||'';$('memberPreview').hidden=!m.photo_url;$('memberFormHeading').textContent='Изменить участника';});
-      document.querySelectorAll('[data-delete-member]').forEach(b=>b.onclick=()=>{if(confirm('Удалить участника?')){data.members=data.members.filter(x=>x.id!==b.dataset.deleteMember);save('Участник удалён.');renderAdmin();}});
+      document.querySelectorAll('[data-delete-member]').forEach(b=>b.onclick=async()=>{if(confirm('Удалить участника?')){const removed=data.members.find(x=>x.id===b.dataset.deleteMember),previous=data.members;data.members=previous.filter(x=>x.id!==b.dataset.deleteMember);if(await save('Участник удалён.')){await cleanupRemovedMedia(removed);renderAdmin();}else data.members=previous;}});
       document.querySelectorAll('[data-edit-project]').forEach(b=>b.onclick=()=>{const p=data.projects.find(x=>x.id===b.dataset.editProject);if(!p)return;Object.entries({projectId:p.id,projectTitle:p.title,projectDescription:p.description,projectStatus:p.status,projectDate:p.date,projectImage:p.image_url}).forEach(([id,v])=>$(id).value=v||'');$('projectPreview').src=p.image_url||'';$('projectPreview').hidden=!p.image_url;$('projectFormHeading').textContent='Изменить проект / событие';});
-      document.querySelectorAll('[data-delete-project]').forEach(b=>b.onclick=()=>{if(confirm('Удалить проект или событие?')){data.projects=data.projects.filter(x=>x.id!==b.dataset.deleteProject);save('Проект удалён.');renderAdmin();}});
-      document.querySelectorAll('[data-delete-gallery]').forEach(b=>b.onclick=()=>{if(confirm('Удалить фотографию из галереи?')){data.gallery=data.gallery.filter(x=>x.id!==b.dataset.deleteGallery);save('Фотография удалена.');renderAdmin();}});
+      document.querySelectorAll('[data-delete-project]').forEach(b=>b.onclick=async()=>{if(confirm('Удалить проект или событие?')){const removed=data.projects.find(x=>x.id===b.dataset.deleteProject),previous=data.projects;data.projects=previous.filter(x=>x.id!==b.dataset.deleteProject);if(await save('Проект удалён.')){await cleanupRemovedMedia(removed);renderAdmin();}else data.projects=previous;}});
+      document.querySelectorAll('[data-delete-gallery]').forEach(b=>b.onclick=async()=>{if(confirm('Удалить фотографию из галереи?')){const removed=data.gallery.find(x=>x.id===b.dataset.deleteGallery),previous=data.gallery;data.gallery=previous.filter(x=>x.id!==b.dataset.deleteGallery);if(await save('Фотография удалена.')){await cleanupRemovedMedia(removed);renderAdmin();}else data.gallery=previous;}});
     }
     $('memberForm').onsubmit=e=>{e.preventDefault();const id=val('memberId')||makeId('member');const item={id,name:val('memberName'),role:val('memberRole'),kind:$('memberKind').value,schoolClass:val('memberClass'),committee:val('memberCommittee'),quote:val('memberQuote'),photo_url:val('memberPhoto')};const i=data.members.findIndex(x=>x.id===id);if(i>=0)data.members[i]=item;else data.members.push(item);save('Карточка участника сохранена.');resetForm(['memberId','memberName','memberRole','memberClass','memberCommittee','memberQuote','memberPhoto'],'memberFormHeading','Добавить участника');$('memberPreview').hidden=true;$('memberPhotoFile').value='';renderAdmin();};
     $('projectForm').onsubmit=e=>{e.preventDefault();const id=val('projectId')||makeId('project');const item={id,title:val('projectTitle'),description:val('projectDescription'),status:$('projectStatus').value,date:val('projectDate'),image_url:val('projectImage')};const i=data.projects.findIndex(x=>x.id===id);if(i>=0)data.projects[i]=item;else data.projects.unshift(item);save('Проект или событие сохранено.');resetForm(['projectId','projectTitle','projectDescription','projectDate','projectImage'],'projectFormHeading','Добавить проект / событие');$('projectStatus').value='Планируется';$('projectPreview').hidden=true;$('projectImageFile').value='';renderAdmin();};
