@@ -773,10 +773,13 @@
   }
   async function showAdminGreeting(user) {
     const target = $('adminGreeting');
-    if (!target || !supabase || !user) return;
-    const { data: profile, error } = await supabase.from('admin_profiles')
-      .select('full_name').eq('user_id', user.id).maybeSingle();
-    const name = !error && profile?.full_name ? profile.full_name : 'Администратор';
+    if (!target || !user) return;
+    let name = user.fullName || user.username || 'Администратор';
+    if (!api?.configured && supabase && user.id) {
+      const { data: profile, error } = await supabase.from('admin_profiles')
+        .select('full_name').eq('user_id', user.id).maybeSingle();
+      if (!error && profile?.full_name) name = profile.full_name;
+    }
     const period = adminGreetingPeriod();
     target.hidden = false;
     target.className = 'admin-greeting is-' + period.theme + ' is-intro';
@@ -797,20 +800,24 @@
     const password = $('adminPassword');
     const error = $('loginError');
     async function isAdmin(user) {
+      if (api?.configured) return !!user?.username;
       if (!supabase || !user) return false;
-      const { data: record, error: checkError } = await supabase
-        .from('admin_users').select('user_id').eq('user_id', user.id).maybeSingle();
+      const { data: record, error: checkError } = await supabase.from('admin_users')
+        .select('user_id').eq('user_id', user.id).maybeSingle();
       if (checkError) { console.error('Admin permission check:', checkError); return false; }
       return !!record;
     }
     async function showWorkspace(user) {
-      if (api?.configured && !(await api.currentUser())) {
-        error.textContent = 'Сессия нового сервера истекла. Войдите ещё раз.';
-        error.hidden = false;
-        return;
-      }
-      if (!(await isAdmin(user))) {
-        await supabase.auth.signOut();
+      if (api?.configured) {
+        const current = await api.currentUser();
+        if (!current) {
+          error.textContent = 'Сессия истекла. Войдите ещё раз.';
+          error.hidden = false;
+          return;
+        }
+        user = current;
+      } else if (!(await isAdmin(user))) {
+        if (supabase) await supabase.auth.signOut();
         error.textContent = 'У этой учётной записи нет прав администратора.';
         error.hidden = false;
         return;
@@ -824,53 +831,42 @@
       await showAdminGreeting(user);
       initAdmin();
     }
-    if (supabase) {
-      supabase.auth.getSession().then(async ({ data: sessionData }) => {
-        if (sessionData.session) {
-          if (api?.configured && !(await api.currentUser())) return;
-          showWorkspace(sessionData.session.user);
-        }
+    if (api?.configured) {
+      api.currentUser().then(user => { if (user) showWorkspace(user); }).catch(error => console.warn('Worker session check:', error));
+    } else if (supabase) {
+      supabase.auth.getSession().then(({ data: sessionData }) => {
+        if (sessionData.session) showWorkspace(sessionData.session.user);
       });
     } else {
-      error.textContent = 'Не удалось подключиться к Supabase. Обновите страницу и попробуйте снова.';
+      error.textContent = 'Сервис входа временно недоступен. Обновите страницу позже.';
       error.hidden = false;
     }
     form.addEventListener('submit', async event => {
       event.preventDefault();
       error.hidden = true;
       const loginName = username.value.trim();
-      if (!supabase) { error.textContent = 'Сервис входа временно недоступен.'; error.hidden = false; return; }
       const submit = form.querySelector('button[type="submit"],button:not([type])');
       if (submit) submit.disabled = true;
       try {
-        const { data: loginData, error: loginError } = await supabase.functions.invoke('admin-login', {
-          body: { username: loginName, password: password.value }
-        });
-        if (loginError || !loginData?.access_token || !loginData?.refresh_token) {
-          throw new Error('Не удалось войти. Проверьте логин и пароль.');
+        if (api?.configured) {
+          const user = await api.login(loginName, password.value);
+          await showWorkspace(user);
+        } else {
+          if (!supabase) throw new Error('Сервис входа временно недоступен.');
+          const { data: loginData, error: loginError } = await supabase.functions.invoke('admin-login', {
+            body: { username: loginName, password: password.value }
+          });
+          if (loginError || !loginData?.access_token || !loginData?.refresh_token) throw new Error('Неверный логин или пароль.');
+          const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
+            access_token: loginData.access_token,
+            refresh_token: loginData.refresh_token
+          });
+          if (sessionError || !sessionData.session) throw new Error('Не удалось создать защищённую сессию. Повторите вход.');
+          await showWorkspace(sessionData.session.user);
         }
-        const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
-          access_token: loginData.access_token,
-          refresh_token: loginData.refresh_token
-        });
-        if (sessionError || !sessionData.session) throw new Error('Не удалось создать защищённую сессию. Повторите вход.');
-        if (api?.configured) await api.login(loginName, password.value);
-        if (!(await isAdmin(sessionData.session.user))) {
-          await supabase.auth.signOut();
-          throw new Error('У этой учётной записи нет прав администратора.');
-        }
-        password.value = '';
-        await loadRemoteData();
-        render();
-        login.hidden = true;
-        workspace.hidden = false;
-        const headerTabs = $('adminHeaderTabs'); if (headerTabs) headerTabs.hidden = false;
-        const menuToggle = $('adminMenuToggle'); if (menuToggle) menuToggle.hidden = false;
-        await showAdminGreeting(sessionData.session.user);
-        initAdmin();
       } catch (loginError) {
         if (api?.configured) await api.logout();
-        if (supabase) await supabase.auth.signOut();
+        else if (supabase) await supabase.auth.signOut();
         error.textContent = loginError?.message || 'Не удалось войти. Проверьте логин и пароль.';
         error.hidden = false;
       } finally {
@@ -878,8 +874,8 @@
       }
     });
     $('adminLogout').addEventListener('click', async () => {
-      if (supabase) await supabase.auth.signOut();
       if (api?.configured) await api.logout();
+      else if (supabase) await supabase.auth.signOut();
       workspace.hidden = true;
       const headerTabs = $('adminHeaderTabs'); if (headerTabs) headerTabs.hidden = true;
       const menuToggle = $('adminMenuToggle'); if (menuToggle) { menuToggle.hidden = true; menuToggle.setAttribute('aria-expanded','false'); }
