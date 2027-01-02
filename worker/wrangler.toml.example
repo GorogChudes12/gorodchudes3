@@ -27,6 +27,8 @@ bucket_name = "gorod-chudes-media"
 # GITHUB_TOKEN
 # SESSION_SECRET
 # ADMIN_USERS_JSON
+# SUPABASE_SERVICE_ROLE_KEY (legacy service_role JWT)
+# SUPABASE_WORKER_SECRET (same value as Supabase WORKER_SHARED_SECRET)
 #
 # ADMIN_USERS_JSON format:
 # [
