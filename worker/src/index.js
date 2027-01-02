@@ -514,7 +514,7 @@ export default {
         if (!content || required.some(key => !(key in content))) return withCors(json({ error: "Файл резервной копии не распознан" }, 400), request, env);
         if (backup?.version === 2) {
           const requiredPrivate = ["ideas","story_likes","site_visits","broadcasts","admin_activity"];
-          if (!backup.private || requiredPrivate.some(key => !Array.isArray(backup.private[key]))) {
+          if (!backup.private || requiredPrivate.some(key => !Array.isArray(backup.private[key])) || !Array.isArray(backup.media)) {
             return withCors(json({ error: "Неполная резервная копия приватных данных" }, 400), request, env);
           }
         }
@@ -530,10 +530,19 @@ export default {
           else if (value && typeof value === "object") Object.values(value).forEach(scanMedia);
         };
         scanMedia(content);
-        const missing = [];
-        for (const key of keys) if (!(await env.MEDIA.head(key))) missing.push(key);
+        const missing = [], mediaHeads = new Map();
+        for (const key of keys) {
+          const head = await env.MEDIA.head(key);
+          if (!head) missing.push(key);
+          else mediaHeads.set(key, head);
+        }
         if (missing.length) return withCors(json({ error: "В резервной копии есть ссылки на отсутствующие медиафайлы: " + missing.slice(0, 5).join(", ") + (missing.length > 5 ? " и другие" : "") + ". Файлы не входят в JSON-резервную копию." }, 409), request, env);
         await writeManifest(content, env, admin);
+        for (const [key, head] of mediaHeads) {
+          const oldMeta = (backup.media || []).find(item => item.object_key === key);
+          await env.DB.prepare("INSERT OR REPLACE INTO media_assets (object_key,size_bytes,content_type,created_at) VALUES (?,?,?,?)")
+            .bind(key, head.size, head.httpMetadata?.contentType || oldMeta?.content_type || "application/octet-stream", oldMeta?.created_at || new Date().toISOString()).run();
+        }
         if (backup?.version === 2) {
           const p = backup.private;
           const statements = [
