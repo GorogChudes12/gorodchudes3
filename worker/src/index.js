@@ -55,7 +55,7 @@ async function issueSession(admin, env) {
   const jti = crypto.randomUUID();
   const expires = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
   const payload = base64url(new TextEncoder().encode(JSON.stringify({
-    sub: admin.username, name: admin.fullName, jti, exp: Math.floor(Date.parse(expires) / 1000)
+    sub: admin.username, name: admin.fullName, uid: admin.supabaseUserId || "", jti, exp: Math.floor(Date.parse(expires) / 1000)
   })));
   const signature = base64url(await sign(payload, env.SESSION_SECRET));
   return { token: payload + "." + signature, jti, expires };
@@ -75,7 +75,7 @@ async function requireAdmin(request, env) {
     if (!data.sub || !data.exp || !data.jti || data.exp < Math.floor(Date.now() / 1000)) return null;
     const active = await env.DB.prepare("SELECT token_id FROM admin_sessions WHERE token_id = ? AND expires_at > ?").bind(data.jti, new Date().toISOString()).first();
     if (!active) return null;
-    return { username: data.sub, fullName: data.name || data.sub, jti: data.jti };
+    return { username: data.sub, fullName: data.name || data.sub, supabaseUserId: data.uid || "", jti: data.jti };
   } catch { return null; }
 }
 function fromBase64Url(value) {
@@ -263,7 +263,7 @@ export default {
       }
       const admin = await requireAdmin(request, env);
       if (request.method === "GET" && path === "/api/auth/me") {
-        return withCors(admin ? json({ user: { username: admin.username, fullName: admin.fullName } }) : json({ error: "Требуется вход" }, 401), request, env);
+        return withCors(admin ? json({ user: { username: admin.username, fullName: admin.fullName, supabaseUserId: admin.supabaseUserId } }) : json({ error: "Требуется вход" }, 401), request, env);
       }
       if (request.method === "POST" && path === "/api/auth/logout") {
         if (!admin) return withCors(json({ error: "Требуется вход" }, 401), request, env);
@@ -293,6 +293,19 @@ export default {
         return withCors(json({ ok: true, id: broadcastId, created_at: createdAt, push }), request, env);
       }
 
+      if (request.method === "POST" && path === "/api/admin/push-subscription") {
+        if (!admin.supabaseUserId) return withCors(json({ error: "Для этого администратора не настроен идентификатор push-подписки" }, 400), request, env);
+        const body = await request.json(), sub = body.subscription || {}, keys = sub.keys || {};
+        if (typeof sub.endpoint !== "string" || !sub.endpoint.startsWith("https://") || typeof keys.p256dh !== "string" || typeof keys.auth !== "string") {
+          return withCors(json({ error: "Некорректная push-подписка" }, 400), request, env);
+        }
+        await supabaseRest("/rest/v1/admin_push_subscriptions?on_conflict=endpoint", env, {
+          method: "POST",
+          headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
+          body: JSON.stringify({ admin_user_id: admin.supabaseUserId, endpoint: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth })
+        });
+        return withCors(json({ ok: true }), request, env);
+      }
       if (request.method === "GET" && path === "/api/admin/content") {
         return withCors(json(await readManifest(env, true)), request, env);
       }
@@ -304,6 +317,10 @@ export default {
         const commit = await writeManifest(data, env, admin);
         await env.DB.prepare("INSERT INTO admin_activity (id, username, action, details, created_at) VALUES (?, ?, ?, ?, ?)")
           .bind(id(), admin.username, "update_content", "Обновлены публичные данные сайта", new Date().toISOString()).run();
+        if (admin.supabaseUserId) {
+          try { await callSupabaseFunction("notify-admin-change", { actor_user_id: admin.supabaseUserId, full_name: admin.fullName, action: "изменил контент сайта", details: "Опубликованы изменения на сайте" }, env); }
+          catch (pushError) { console.warn("Admin activity push was not sent:", pushError.message); }
+        }
         return withCors(json({ ok: true, commit }), request, env);
       }
       if (request.method === "POST" && path === "/api/admin/migrate-media") {
