@@ -82,3 +82,12 @@ CREATE TABLE IF NOT EXISTS legacy_site_visit_summary (
 
 CREATE INDEX IF NOT EXISTS idx_legacy_site_visit_summary_day
   ON legacy_site_visit_summary(day);
+
+-- Hashed legacy session IDs preserve unique-session counts without exposing raw visitor IDs.
+CREATE TABLE IF NOT EXISTS legacy_site_visit_sessions (
+  visitor_hash TEXT PRIMARY KEY,
+  last_seen_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_legacy_site_visit_sessions_last_seen
+  ON legacy_site_visit_sessions(last_seen_at);
