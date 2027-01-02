@@ -28,5 +28,6 @@
       body.append('folder', folder || 'uploads');
       return this.request(path, { method: 'POST', body });
     }
+    ,deleteUpload(filePath) { return this.post('/api/admin/delete-upload', { path: filePath }); }
   });
 })();
