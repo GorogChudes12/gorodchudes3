@@ -788,6 +788,7 @@
       try {
         if(workerMode) {
           const user=await window.GOROD_API.post('/api/admin/login',{username:username.value.trim(),password:password.value});
+          window.GOROD_API.setSession(user.access_token);
           password.value=''; await openWorkspace(user);
         } else {
           if(!supabase)throw new Error('Сервис входа временно недоступен.');
@@ -803,7 +804,7 @@
       finally { if(submit)submit.disabled=false; }
     });
     $('adminLogout').addEventListener('click',async()=>{
-      try { if(workerMode)await window.GOROD_API.post('/api/admin/logout',{}); else if(supabase)await supabase.auth.signOut(); } catch(e){console.warn('Logout:',e);}
+      try { if(workerMode){await window.GOROD_API.post('/api/admin/logout',{});window.GOROD_API.clearSession();} else if(supabase)await supabase.auth.signOut(); } catch(e){console.warn('Logout:',e);}
       workspace.hidden=true; const tabs=$('adminHeaderTabs');if(tabs)tabs.hidden=true;
       const toggle=$('adminMenuToggle');if(toggle){toggle.hidden=true;toggle.setAttribute('aria-expanded','false');}
       document.body.classList.remove('admin-menu-open');login.hidden=false;password.value='';error.hidden=true;username.focus();
