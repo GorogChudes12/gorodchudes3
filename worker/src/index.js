@@ -358,9 +358,31 @@ export default {
         const category = body.category === "website" ? "website" : "school";
         const message = String(body.message || "").trim().slice(0, 1200);
         if (!name || !message) return withCors(json({ error: "Укажите имя и текст предложения" }, 400), request, env);
+        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+        const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+        const recent = await env.DB.prepare("SELECT COUNT(*) AS count FROM idea_rate_limits WHERE ip_address = ? AND submitted_at >= ?").bind(ip, since).first();
+        if (Number(recent?.count || 0) >= 3) return withCors(json({ error: "Слишком много предложений. Попробуйте позже." }, 429), request, env);
+        const now = new Date().toISOString(), ideaId = id();
+        await env.DB.prepare("INSERT INTO idea_rate_limits (ip_address, submitted_at) VALUES (?, ?)").bind(ip, now).run();
         await env.DB.prepare("INSERT INTO ideas (id, name, school_class, category, message, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)")
-          .bind(id(), name, schoolClass, category, message, new Date().toISOString(), new Date().toISOString()).run();
-        return withCors(json({ ok: true, message: "Идея отправлена на модерацию" }), request, env);
+          .bind(ideaId, name, schoolClass, category, message, now, now).run();
+        let adminNotificationSent = false;
+        try {
+          await callSupabaseFunction("send-idea-notification", { idea_id: ideaId, name, school_class: schoolClass, category }, env);
+          adminNotificationSent = true;
+        } catch (pushError) { console.warn("Admin idea notification was not sent:", pushError.message); }
+        return withCors(json({ ok: true, idea_id: ideaId, adminNotificationSent, message: "Идея отправлена на модерацию" }), request, env);
+      }
+      if (request.method === "POST" && path.startsWith("/api/ideas/") && path.endsWith("/push")) {
+        const ideaId = decodeURIComponent(path.slice("/api/ideas/".length, -"/push".length));
+        const body = await request.json(), sub = body.subscription || {}, keys = sub.keys || {};
+        if (!/^[0-9a-f-]{36}$/i.test(ideaId) || typeof sub.endpoint !== "string" || !sub.endpoint.startsWith("https://") || typeof keys.p256dh !== "string" || typeof keys.auth !== "string") {
+          return withCors(json({ error: "Некорректная подписка" }, 400), request, env);
+        }
+        const idea = await env.DB.prepare("SELECT id,status FROM ideas WHERE id = ?").bind(ideaId).first();
+        if (!idea || idea.status !== "pending") return withCors(json({ error: "Идея не найдена или уже рассмотрена" }, 404), request, env);
+        const result = await callSupabaseFunction("register-idea-push", { idea_id: ideaId, subscription: sub }, env);
+        return withCors(json({ ok: true, registered: !!result.registered }), request, env);
       }
       if (request.method === "GET" && path === "/api/admin/ideas") {
         const result = await env.DB.prepare("SELECT id, name, school_class, category, message, status, created_at FROM ideas ORDER BY created_at DESC LIMIT 500").all();
@@ -370,13 +392,21 @@ export default {
         const ideaId = decodeURIComponent(path.slice("/api/admin/ideas/".length));
         const body = await request.json();
         if (!["approved", "rejected"].includes(body.status)) return withCors(json({ error: "Недопустимый статус" }, 400), request, env);
+        const idea = await env.DB.prepare("SELECT id,status FROM ideas WHERE id = ?").bind(ideaId).first();
+        if (!idea) return withCors(json({ error: "Идея не найдена" }, 404), request, env);
         await env.DB.prepare("UPDATE ideas SET status = ?, updated_at = ? WHERE id = ?")
           .bind(body.status, new Date().toISOString(), ideaId).run();
-        return withCors(json({ ok: true }), request, env);
+        let push = null;
+        if (body.status === "approved") {
+          try { push = await callSupabaseFunction("send-idea-approval", { idea_id: ideaId }, env); }
+          catch (error) { push = { error: error.message }; }
+        }
+        return withCors(json({ ok: true, push }), request, env);
       }
       if (request.method === "DELETE" && path.startsWith("/api/admin/ideas/")) {
         const ideaId = decodeURIComponent(path.slice("/api/admin/ideas/".length));
         await env.DB.prepare("DELETE FROM ideas WHERE id = ?").bind(ideaId).run();
+        try { await supabaseRest("/rest/v1/idea_push_subscriptions?idea_id=eq." + encodeURIComponent(ideaId), env, { method: "DELETE" }); } catch (error) { console.warn("Could not remove stale author push subscription:", error.message); }
         return withCors(json({ ok: true }), request, env);
       }
       if (request.method === "GET" && path === "/api/likes") {
