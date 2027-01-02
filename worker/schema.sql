@@ -23,6 +23,7 @@ CREATE INDEX IF NOT EXISTS idx_story_likes_story ON story_likes(story_id);
 
 CREATE TABLE IF NOT EXISTS site_visits (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_id TEXT UNIQUE,
   visitor_id TEXT NOT NULL,
   page_path TEXT NOT NULL,
   visited_at TEXT NOT NULL
