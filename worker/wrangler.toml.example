@@ -10,6 +10,7 @@ GITHUB_BRANCH = "migration/github-storage-2027"
 GITHUB_MANIFEST_PATH = "data/site-content.json"
 ALLOWED_ORIGINS = "https://gorogchudes12.github.io"
 MEDIA_PUBLIC_PREFIX = "/media/"
+SUPABASE_URL = "https://zbiuqqggfiyjmkpbxoes.supabase.co"
 
 [[d1_databases]]
 binding = "DB"
