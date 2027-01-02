@@ -239,6 +239,7 @@ export default {
           else if (value && typeof value === "object") Object.values(value).forEach(scan);
         };
         scan(manifest);
+        if (!found.size) return withCors(json({ ok: true, files: 0, bytes: 0, message: "Старых файлов Supabase не найдено." }), request, env);
         const replacements = new Map(), created = [];
         let totalBytes = 0;
         try {
@@ -248,7 +249,7 @@ export default {
             const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
             const isImage = ALLOWED_IMAGE_TYPES.has(type), isVideo = ALLOWED_VIDEO_TYPES.has(type);
             const length = Number(response.headers.get("content-length") || 0);
-            if ((!isImage && !isVideo) || (length && length > (isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES))) {
+            if ((!isImage && !isVideo) || !length || length > (isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) {
               throw new Error("Файл не подходит для переноса или превышает лимит: " + source.split("/").pop());
             }
             const originalName = source.split("/").pop().split("?")[0];
