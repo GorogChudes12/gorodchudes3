@@ -1,0 +1,4 @@
+project_id = "zbiuqqggfiyjmkpbxoes"
+
+[functions.worker-push-bridge]
+verify_jwt = false
