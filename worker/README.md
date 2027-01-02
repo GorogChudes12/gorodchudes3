@@ -9,17 +9,17 @@ Worker — серверная точка для чтения и изменени
 - `POST /api/setup/admin` — однократное создание первого администратора (заголовок `x-setup-secret`).
 - `POST /api/admin/login`, `GET /api/admin/me`, `POST /api/admin/logout` — вход по логину и паролю, короткоживущая bearer-сессия (12 часов). Хеш токена хранится в D1; браузер держит исходный токен только в `sessionStorage` текущей вкладки, не в `localStorage`.
 - `POST /api/admin/users` — добавление второго администратора авторизованным администратором.
-- `PUT /api/admin/content` — публикация контента в GitHub.
+- `GET/PUT /api/admin/content` — чтение актуального контента для админки и публикация изменений в GitHub.
 - `POST /api/admin/upload` — загрузка изображений до 8 МБ и MP4/WebM до 20 МБ в GitHub.
 - `POST /api/admin/push-subscription` — регистрация push-устройства администратора.
 - `POST /api/admin/notifications/change` и `/broadcast` — уведомления другому администратору и посетителям.
 - `POST /api/ideas/push-subscription` — регистрация уведомления автору идеи; уведомления о новой идее и её одобрении отправляются Worker автоматически.
-- `POST /api/ideas`, `GET /api/ideas/approved` — отправка и публичная лента идей.
+- `POST /api/ideas`, `GET /api/ideas/approved`, `POST /api/ideas/push-subscription` — отправка идей, публичная лента и регистрация push автора.
 - `GET /api/admin/ideas`, `PATCH/DELETE /api/admin/ideas/:id` — модерация идей.
 - `POST /api/likes` — переключение лайка истории.
 - `POST /api/analytics/visit`, `GET /api/admin/analytics` — посещаемость.
 
-Backend-контур интегрирован в CMS для контента, медиа, идей и аналитики. Push-уведомления вынесены в отдельную Supabase Edge Function `worker-push-bridge`: Worker подписывает каждый запрос HMAC-SHA256, функция проверяет подпись, срок действия и одноразовый nonce, а отправку выполняет с серверными VAPID-ключами. Сама функция уже развёрнута, но до установки общего секрета `PUSH_BRIDGE_SECRET` она намеренно отвечает 503. Worker ещё не развёрнут и не влияет на посетителей.
+Backend-контур интегрирован в CMS для контента, медиа, идей и аналитики. Push-уведомления вынесены в отдельную Supabase Edge Function `worker-push-bridge`: Worker подписывает каждый запрос HMAC-SHA256, функция проверяет подпись, срок действия и одноразовый nonce, а отправку выполняет с серверными VAPID-ключами. Функция уже развёрнута (версия 2). До установки общего секрета `PUSH_BRIDGE_SECRET` она намеренно отвечает 503. Worker ещё не развёрнут и не влияет на посетителей.
 
 ## Bindings
 
@@ -53,10 +53,18 @@ Backend-контур интегрирован в CMS для контента, м
 1. Создать D1 database с именем `gorod-chudes`.
 2. Выполнить `schema.sql` в D1.
 3. Подставить database ID в `wrangler.toml`.
-4. Создать `PUSH_BRIDGE_SECRET` локально (PowerShell: `$secret = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`) и добавить одно и то же значение в Cloudflare Worker Secrets и Supabase → Edge Function Secrets.
+4. Создать `PUSH_BRIDGE_SECRET` локально (PowerShell: `$secret = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)); Write-Output $secret`) и добавить одно и то же значение в Cloudflare Worker Secrets и Supabase → Edge Function Secrets. Само значение не отправлять в переписку и не добавлять в Git.
 5. Добавить остальные Worker secrets в Cloudflare Dashboard и проверить, что Supabase Edge Function видит `PUSH_BRIDGE_SECRET`.
 6. Развернуть Worker и проверить `/health`, затем проверить авторизацию и тестовую push-рассылку.
 7. Настроить Pages preview на ветку `migration/github-storage`, чтобы новые файлы из этой ветки действительно раздавались через GitHub Pages.
 8. Только после этого подключать API к preview-сайту.
+
+## Изменения в Supabase, выполненные для push-моста
+
+- Развёрнута Edge Function `worker-push-bridge`, `verify_jwt=false`; доступ защищён собственной HMAC-подписью, а не открытым публичным вызовом.
+- Создана `public.push_bridge_nonces` с включённым RLS и закрытым доступом для `anon`/`authenticated`.
+- Удалён внешний ключ `idea_push_subscriptions.idea_id → idea_submissions.id`: после переноса идей их UUID принадлежат D1, а не старой таблице Supabase.
+- Подписки `push_subscriptions`, `admin_push_subscriptions`, `idea_push_subscriptions` и VAPID-ключи остаются в Supabase.
+- Общий секрет `PUSH_BRIDGE_SECRET` ещё требуется добавить вручную в Supabase Edge Function Secrets и Cloudflare Worker Secrets. Пока этого не сделано, отправка из Worker не активируется.
 
 Не добавляйте токены в `js/config.js`, HTML или любые публичные файлы.
