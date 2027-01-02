@@ -1,0 +1,265 @@
+{
+  "albums": [
+    {
+      "id": "album-new-year-2026",
+      "title": "Новогодний концерт · 2026",
+      "photos": [
+        {
+          "id": "photo-1798825311496-n336z",
+          "caption": "Новогодний концерт (29.12.2026)",
+          "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1798825307628-l6vtzh2.jpg"
+        }
+      ],
+      "event_id": "event-5",
+      "created_at": "2027-01-01T19:02:21.844766+00:00"
+    },
+    {
+      "id": "album-ogni-2026",
+      "title": "Огни 12-й · 2026",
+      "photos": [
+        {
+          "id": "photo-1798271561028-jlh85",
+          "caption": "ОГНИ 12-Й 2026",
+          "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1798271558295-7453een.jpg"
+        }
+      ],
+      "event_id": "project-1797096965249-k9e9u",
+      "created_at": "2027-01-01T19:02:21.844766+00:00"
+    },
+    {
+      "id": "album-teacher-2026",
+      "title": "Концерт ко Дню учителя · 2026",
+      "photos": [
+        {
+          "id": "photo-1796397361618-gjzvs",
+          "caption": "КОНЦЕРТ НА ДЕНЬ УЧИТЕЛЯ (02.10.2026)",
+          "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1796397359955-e3lsej0.jpg"
+        },
+        {
+          "id": "photo-1796397393899-bnhub",
+          "caption": "КОНЦЕРТ НА ДЕНЬ УЧИТЕЛЯ (02.10.2026)",
+          "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1796397387184-z9mem03.jpg"
+        },
+        {
+          "id": "photo-1796397407701-6e79y",
+          "caption": "КОНЦЕРТ НА ДЕНЬ УЧИТЕЛЯ (02.10.2026)",
+          "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1796397403280-qswc8m1.jpg"
+        },
+        {
+          "id": "photo-1796397420718-qaggs",
+          "caption": "КОНЦЕРТ НА ДЕНЬ УЧИТЕЛЯ (02.10.2026)",
+          "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1796397415202-2tmeid0.jpg"
+        }
+      ],
+      "event_id": "event-1",
+      "created_at": "2027-01-01T19:02:21.844766+00:00"
+    }
+  ],
+  "gallery": [
+    {
+      "id": "photo-1798825311496-n336z",
+      "caption": "Новогодний концерт (29.12.2026)",
+      "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1798825307628-l6vtzh2.jpg"
+    },
+    {
+      "id": "photo-1798271561028-jlh85",
+      "caption": "ОГНИ 12-Й 2026",
+      "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1798271558295-7453een.jpg"
+    },
+    {
+      "id": "photo-1796397420718-qaggs",
+      "caption": "КОНЦЕРТ НА ДЕНЬ УЧИТЕЛЯ (02.10.2026)",
+      "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1796397415202-2tmeid0.jpg"
+    },
+    {
+      "id": "photo-1796397407701-6e79y",
+      "caption": "КОНЦЕРТ НА ДЕНЬ УЧИТЕЛЯ (02.10.2026)",
+      "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1796397403280-qswc8m1.jpg"
+    },
+    {
+      "id": "photo-1796397393899-bnhub",
+      "caption": "КОНЦЕРТ НА ДЕНЬ УЧИТЕЛЯ (02.10.2026)",
+      "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1796397387184-z9mem03.jpg"
+    },
+    {
+      "id": "photo-1796397361618-gjzvs",
+      "caption": "КОНЦЕРТ НА ДЕНЬ УЧИТЕЛЯ (02.10.2026)",
+      "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1796397359955-e3lsej0.jpg"
+    },
+    {
+      "id": "photo-1796397281912-zzxqy",
+      "caption": "ПЯТНИЧНЫЙ ФЛЕШМОБ (30.10)",
+      "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1796397279214-rztixe1.jpg"
+    }
+  ],
+  "members": [
+    {
+      "id": "leader-maxim",
+      "bio": "",
+      "kind": "Наставник",
+      "name": "Данилов Максим Игоревич",
+      "role": "Наставник",
+      "committee": "",
+      "photo_url": "",
+      "schoolClass": ""
+    },
+    {
+      "id": "leader-anastasia",
+      "bio": "",
+      "kind": "Куратор",
+      "name": "Романова Анастасия Андреевна",
+      "role": "Куратор",
+      "committee": "",
+      "photo_url": "",
+      "schoolClass": ""
+    },
+    {
+      "id": "leader-vlad",
+      "bio": "",
+      "kind": "Председатель",
+      "name": "Пинчук Влад Александрович",
+      "role": "Председатель",
+      "committee": "СМИ (председатель), Труд",
+      "photo_url": "",
+      "schoolClass": "9 «Л»"
+    },
+    {
+      "id": "leader-demyan",
+      "kind": "Заместитель председателя",
+      "name": "Тришкин Демьян Никитич",
+      "role": "Заместитель председателя",
+      "quote": "Не ждем перемен, а создаем их.",
+      "committee": "СМИ, Труд",
+      "photo_url": "",
+      "schoolClass": "7 «Н»"
+    }
+  ],
+  "stories": [
+    {
+      "id": "story-1798824842276-gjjqz",
+      "title": "С Новым 2027 годом!",
+      "overlay": {
+        "size": 30,
+        "text": "",
+        "color": "#ffffff",
+        "position": "bottom"
+      },
+      "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1798824841079-8ll4bo7.jpg",
+      "media_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1798824841079-8ll4bo7.jpg",
+      "created_at": "2027-01-01T17:34:02.276Z",
+      "media_type": "image"
+    }
+  ],
+  "projects": [
+    {
+      "id": "project-1797096965249-k9e9u",
+      "date": "25.12.2026",
+      "title": "Традиционная акция «Огни 12-й",
+      "status": "Завершён",
+      "image_url": "",
+      "description": "И пусть горят огни 12-й! Знаете эту песню? Приходите, послушаем вместе. \n\nАкция проводится у 1-го корпуса школы."
+    },
+    {
+      "id": "event-1",
+      "date": "02.10.2026",
+      "title": "Концерт ко Дню учителя",
+      "status": "Завершён",
+      "album_id": "album-teacher-2026",
+      "image_url": "",
+      "description": "Праздничное мероприятие для педагогов школы."
+    },
+    {
+      "id": "event-2",
+      "date": "02.10.2026",
+      "title": "Почта для учителей",
+      "status": "Завершён",
+      "image_url": "",
+      "description": "Тёплые слова и поздравления для наших учителей."
+    },
+    {
+      "id": "event-3",
+      "date": "27.11.2026",
+      "title": "Концерт ко Дню матери",
+      "status": "Завершён",
+      "image_url": "",
+      "description": "Праздничный концерт ко Дню матери."
+    },
+    {
+      "id": "event-4",
+      "date": "27.11.2026",
+      "title": "Украшение школы к Новому году",
+      "status": "Завершён",
+      "image_url": "",
+      "description": "Создаём праздничную атмосферу во втором корпусе."
+    },
+    {
+      "id": "event-5",
+      "date": "29.12.2026",
+      "title": "Новогодний концерт",
+      "status": "Завершён",
+      "album_id": "album-new-year-2026",
+      "image_url": "",
+      "description": "Готовим праздничную программу для учеников и педагогов."
+    },
+    {
+      "id": "event-flashmob",
+      "date": "30.10.2026",
+      "title": "Пятничный флешмоб",
+      "status": "Завершён",
+      "album_id": "",
+      "image_url": "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/1796397279214-rztixe1.jpg",
+      "description": "Пятничный флешмоб учеников второго корпуса. Фотографии мероприятия собраны в альбоме."
+    }
+  ],
+  "settings": {
+    "logo": "images/logo-no-fon.png",
+    "motto": "Город ЧУДЕС начинается с нашей идеи",
+    "banner": "images/banner-gorod-chudes.png",
+    "vkLogo": "images/vklogo.png",
+    "maxLogo": "images/max-icon.png",
+    "homeText": "«Город ЧУДЕС» — команда активных, творческих и инициативных учеников второго корпуса МБОУ СОШ №12. Мы организуем мероприятия, воплощаем идеи, поддерживаем школьные инициативы и делаем школьную жизнь ярче и интереснее.",
+    "joinOpen": false,
+    "homeTitle": "Ученическое самоуправление «Город ЧУДЕС»",
+    "teamBanner": "",
+    "concertDate": "29 декабря 2026 года · 14:30",
+    "concertNote": "Пусть Новый год принесёт нам чудо!",
+    "concertTitle": "Новогодний концерт «Город ЧУДЕС»",
+    "galleryTitle": "Наша галерея",
+    "teamPageText": "Знакомьтесь с лидерами ученического самоуправления «Город ЧУДЕС».",
+    "concertPoster": "images/c44a6182-ee39-4b25-b498-d86adb02f6de.png",
+    "teamPageTitle": "Наша команда",
+    "committeesTitle": "Наши направления",
+    "concertLocation": "МБОУ СОШ №12, второй корпус",
+    "joinDescription": "Запись в совет сейчас закрыта. Когда организатор откроет набор, здесь появится анкета для желающих присоединиться.",
+    "homeSectionTitle": "Идеи становятся делами",
+    "projectsPageText": "Школьные инициативы, проекты и мероприятия ученического самоуправления.",
+    "projectsPageTitle": "Наши проекты",
+    "concertDescription": "Приглашаем учеников, педагогов и гостей на праздничную программу. Вас ждут музыка, творческие номера, поздравления и новогоднее настроение!"
+  },
+  "committees": [
+    {
+      "id": "media",
+      "name": "СМИ",
+      "description": "Информационное сопровождение школьной жизни, новости и публикации.",
+      "chair": "Влад Пинчук"
+    },
+    {
+      "id": "work",
+      "name": "Труд",
+      "description": "Инициативы по благоустройству и заботе о школьном пространстве.",
+      "chair": "Чулочников Тимур"
+    },
+    {
+      "id": "culture",
+      "name": "Культура",
+      "description": "Праздники, творческие события и школьные концерты.",
+      "chair": "Русинова Алёна"
+    },
+    {
+      "id": "education",
+      "name": "Образование",
+      "description": "Учебные инициативы, поддержка учеников и образовательные проекты.",
+      "chair": "Синяева Арина"
+    }
+  ]
+}
