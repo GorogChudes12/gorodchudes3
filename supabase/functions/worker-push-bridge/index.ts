@@ -100,10 +100,8 @@ Deno.serve(async request => {
     if (action === "register-admin") {
       const username = String(body.username || "").trim();
       const sub = validateSubscription(body.subscription);
-      const { data: profile, error: profileError } = await client.from("admin_profiles").select("user_id").eq("username", username).maybeSingle();
-      if (profileError) throw profileError;
-      if (!profile) return json({ error: "Admin profile not found." }, 404);
-      const { error } = await client.from("admin_push_subscriptions").upsert({ admin_user_id: profile.user_id, ...sub }, { onConflict: "endpoint" });
+      if (!/^[a-zA-Z0-9_-]{3,32}$/.test(username)) return json({ error: "Invalid admin username." }, 400);
+      const { error } = await client.from("admin_push_subscriptions").upsert({ admin_username: username, ...sub }, { onConflict: "endpoint" });
       if (error) throw error;
       return json({ registered: true });
     }
@@ -150,15 +148,14 @@ Deno.serve(async request => {
       const username = String(body.username || "").trim();
       const actionText = String(body.action_text || "изменил данные сайта").replace(/[<>]/g, "").slice(0, 120);
       const details = String(body.details || "").replace(/[<>]/g, "").slice(0, 240);
-      const { data: profile, error: profileError } = await client.from("admin_profiles").select("user_id,full_name").eq("username", username).maybeSingle();
-      if (profileError) throw profileError;
-      if (!profile) return json({ error: "Admin profile not found." }, 404);
-      const { data: subs, error } = await client.from("admin_push_subscriptions").select("endpoint,p256dh,auth").neq("admin_user_id", profile.user_id);
+      if (!/^[a-zA-Z0-9_-]{3,32}$/.test(username)) return json({ error: "Invalid admin username." }, 400);
+      const fullName = String(body.full_name || username).replace(/[<>]/g, "").slice(0, 120);
+      const { data: subs, error } = await client.from("admin_push_subscriptions").select("endpoint,p256dh,auth").neq("admin_username", username);
       if (error) throw error;
       const result = await deliver(client, subs || [], {
         id: crypto.randomUUID(),
         title: "Изменение на сайте «Город ЧУДЕС»",
-        body: "Администратор " + profile.full_name + ": " + actionText + (details ? " · " + details : ""),
+        body: "Администратор " + fullName + ": " + actionText + (details ? " · " + details : ""),
         url: "https://gorogchudes12.github.io/gorodchudes3/admin.html"
       }, "admin_push_subscriptions");
       return json(result);
