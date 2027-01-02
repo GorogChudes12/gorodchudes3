@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
     const workerAuthorized = !!workerSecret && req.headers.get("x-worker-secret") === workerSecret;
     if (!workerAuthorized) {
       const authHeader = req.headers.get("Authorization") || "";
-      const token = authHeader.replace(/^Bearer\\s+/i, "");
+      const token = authHeader.replace(/^Bearer\s+/i, "");
       if (!token || token === authHeader) return new Response("Unauthorized", { status: 401, headers: cors });
       const { data: { user }, error: userError } = await adminClient.auth.getUser(token);
       if (userError || !user) return new Response("Unauthorized", { status: 401, headers: cors });
