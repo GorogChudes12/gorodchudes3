@@ -1,6 +1,7 @@
 (() => {
   'use strict';
-  const base = String(window.GOROD_CONFIG?.apiBaseUrl || '').replace(/\\/+$/, '');
+  const baseRaw = String(window.GOROD_CONFIG?.apiBaseUrl || '');
+  const base = baseRaw ? new URL(baseRaw).origin : '';
   window.GOROD_API = Object.freeze({
     configured: Boolean(base),
     async request(path, options = {}) {
