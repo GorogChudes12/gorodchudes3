@@ -492,11 +492,14 @@
   }
   let broadcastHistory=[];
   async function loadBroadcastHistory(){
-    if(!supabase)return;
+    if(!supabase&&!api?.configured)return;
     try{
-      const {data:row,error}=await supabase.from('site_content').select('broadcasts').eq('id',1).maybeSingle();
-      if(error)throw error;
-      broadcastHistory=Array.isArray(row?.broadcasts)?row.broadcasts:[];
+      if(api?.configured) broadcastHistory=await api.getBroadcasts();
+      else {
+        const {data:row,error}=await supabase.from('site_content').select('broadcasts').eq('id',1).maybeSingle();
+        if(error)throw error;
+        broadcastHistory=Array.isArray(row?.broadcasts)?row.broadcasts:[];
+      }
       initializeNotificationBaseline();
       renderNotificationCenter();
     }catch(error){
@@ -604,7 +607,7 @@
 
 
   function trackPublicPageVisit() {
-    if (!supabase || $('adminLogin') || $('adminWorkspace')) return;
+    if ((!supabase && !api?.configured) || $('adminLogin') || $('adminWorkspace')) return;
     try {
       let visitorId = sessionStorage.getItem('gorod-chudes-visit-session');
       if (!visitorId) {
@@ -617,7 +620,8 @@
         sessionStorage.setItem('gorod-chudes-visit-session', visitorId);
       }
       const pagePath = (location.pathname || '/').slice(0, 200);
-      supabase.from('site_visits').insert({ visitor_id: visitorId, page_path: pagePath })
+      if (api?.configured) api.recordVisit(visitorId, pagePath).catch(error => console.warn('Не удалось записать посещение:', error.message));
+      else supabase.from('site_visits').insert({ visitor_id: visitorId, page_path: pagePath })
         .then(({ error }) => { if (error) console.warn('Не удалось записать посещение:', error.message); });
     } catch (error) {
       console.warn('Аналитика посещаемости недоступна:', error);
@@ -629,17 +633,24 @@
     const summary = $('analyticsSummary');
     const daily = $('analyticsDaily');
     const pages = $('analyticsPages');
-    if (!supabase || !summary || !daily || !pages) return;
+    if ((!supabase && !api?.configured) || !summary || !daily || !pages) return;
     if (status) status.textContent = 'Загружаем статистику…';
     try {
       const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-      const [allResult, recentResult] = await Promise.all([
-        supabase.from('site_visits').select('id', { count: 'exact', head: true }),
-        supabase.from('site_visits').select('visitor_id,page_path,visited_at', { count: 'exact' })
-          .gte('visited_at', since).order('visited_at', { ascending: false }).limit(5000)
-      ]);
-      if (allResult.error) throw allResult.error;
-      if (recentResult.error) throw recentResult.error;
+      let allResult, recentResult;
+      if (api?.configured) {
+        const result = await api.getAnalytics();
+        allResult = { count: result.total || 0 };
+        recentResult = { count: (result.rows || []).length, data: result.rows || [] };
+      } else {
+        [allResult, recentResult] = await Promise.all([
+          supabase.from('site_visits').select('id', { count: 'exact', head: true }),
+          supabase.from('site_visits').select('visitor_id,page_path,visited_at', { count: 'exact' })
+            .gte('visited_at', since).order('visited_at', { ascending: false }).limit(5000)
+        ]);
+        if (allResult.error) throw allResult.error;
+        if (recentResult.error) throw recentResult.error;
+      }
       const rows = recentResult.data || [];
       const uniqueSessions = new Set(rows.map(row => row.visitor_id)).size;
       const totalRecent = recentResult.count ?? rows.length;
