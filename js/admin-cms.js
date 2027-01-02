@@ -931,6 +931,22 @@
         notify('Не удалось перенести приватные данные: '+(error.message||'ошибка сервера'));
       }finally{migratePrivateButton.disabled=false;}
     });}
+    const cleanupMediaButton=$('cleanupMedia'),cleanupMediaStatus=$('cleanupMediaStatus');
+    if(cleanupMediaButton&&!cleanupMediaButton.dataset.bound){cleanupMediaButton.dataset.bound='1';cleanupMediaButton.addEventListener('click',async()=>{
+      if(!api?.configured)return;
+      if(!confirm('Удалить из R2 все файлы, на которые больше не ссылаются материалы сайта?'))return;
+      cleanupMediaButton.disabled=true;
+      if(cleanupMediaStatus)cleanupMediaStatus.textContent='Проверяем ссылки и очищаем хранилище…';
+      try{
+        const result=await api.cleanupMedia();
+        const size=(Number(result.bytes||0)/1024/1024).toFixed(1);
+        if(cleanupMediaStatus)cleanupMediaStatus.textContent='Удалено файлов: '+result.deleted+'. Освобождено: '+size+' МБ.';
+        notify('Очистка завершена. Удалено неиспользуемых файлов: '+result.deleted+'.');
+      }catch(error){
+        if(cleanupMediaStatus)cleanupMediaStatus.textContent='Не удалось очистить хранилище: '+(error.message||'ошибка сервера');
+        notify('Ошибка очистки хранилища: '+(error.message||'ошибка сервера'));
+      }finally{cleanupMediaButton.disabled=false;}
+    });}
     const analyticsRefresh = $('analyticsRefresh');
     if (analyticsRefresh) analyticsRefresh.addEventListener('click', loadSiteAnalytics);
     const menuToggle=$('adminMenuToggle');
