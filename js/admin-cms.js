@@ -7,7 +7,7 @@
   function normalizeData(saved) {
     return {
       members: Array.isArray(saved?.members) ? saved.members : clone(defaults.members),
-      committees: Array.isArray(saved?.committees) ? saved.committees : clone(defaults.committees),
+      committees: clone(defaults.committees),
       projects: Array.isArray(saved?.projects) ? saved.projects : clone(defaults.projects),
       gallery: Array.isArray(saved?.gallery) ? saved.gallery : [],
       albums: Array.isArray(saved?.albums) ? saved.albums : [],
@@ -29,7 +29,7 @@
   function notify(message) { const el=$('adminNotice'); if(el){el.textContent=message;el.hidden=false;} }
   function hasNonDeletionChanges(previous, next) {
     if (JSON.stringify(previous) === JSON.stringify(next)) return false;
-    const collectionKeys = ['members','committees','projects','gallery','albums','stories'];
+    const collectionKeys = ['members','projects','gallery','albums','stories'];
     for (const key of collectionKeys) {
       const before = Array.isArray(previous?.[key]) ? previous[key] : [];
       const after = Array.isArray(next?.[key]) ? next[key] : [];
@@ -55,8 +55,10 @@
     }
     if (!supabase) { notify('Supabase не подключён: изменения сохранены только в этом браузере.'); return false; }
     try {
+      const remoteData = {...data};
+      delete remoteData.committees;
       const { error } = await supabase.from('site_content').update({
-        data, updated_at: new Date().toISOString()
+        data: remoteData, updated_at: new Date().toISOString()
       }).eq('id', 1).select('id').single();
       if (error) throw error;
     } catch (error) {
@@ -1083,25 +1085,21 @@
 
     function renderAdmin(){
       $('memberList').innerHTML=data.members.map(m=>`<div class="admin-list-row"><div><b>${esc(m.name)}</b><small>${esc(m.kind)} · ${esc(m.role)}</small></div><div><button data-edit-member="${esc(m.id)}">Изменить</button><button data-delete-member="${esc(m.id)}" class="delete-link">Удалить</button></div></div>`).join('')||'<p class="admin-help">Участников пока нет.</p>';
-      $('committeeList').innerHTML=data.committees.map(c=>`<div class="admin-list-row"><div><b>${esc(c.name)}</b><small>Председатель: ${esc(c.chair||'не указан')}</small></div><div><button data-edit-committee="${esc(c.id)}">Изменить</button><button data-delete-committee="${esc(c.id)}" class="delete-link">Удалить</button></div></div>`).join('')||'<p class="admin-help">Комитетов пока нет.</p>';
+      $('committeeList').innerHTML=defaults.committees.map(c=>`<div class="admin-list-row"><div><b>${esc(c.name)}</b><small>${esc(c.description)} · Председатель: ${esc(c.chair||'не указан')}</small></div><span class="admin-help">В коде сайта</span></div>`).join('')||'<p class="admin-help">Комитетов пока нет.</p>';
       $('projectList').innerHTML=data.projects.map(p=>`<div class="admin-list-row"><div><b>${esc(p.title)}</b><small>${esc(p.status)} · ${esc(p.date)}</small></div><div><button data-edit-project="${esc(p.id)}">Изменить</button><button data-delete-project="${esc(p.id)}" class="delete-link">Удалить</button></div></div>`).join('')||'<p class="admin-help">Проектов пока нет.</p>';
       $('galleryList').innerHTML=data.gallery.map(g=>`<div class="gallery-admin-item"><img src="${esc(g.image_url)}" alt=""><div><b>${esc(g.caption)}</b><button class="delete-link" data-delete-gallery="${esc(g.id)}">Удалить</button></div></div>`).join('')||'<p class="admin-help">Фотографий пока нет.</p>';
       renderStoriesAdmin();
       renderAlbumsAdmin();
       document.querySelectorAll('[data-edit-member]').forEach(b=>b.onclick=()=>{const m=data.members.find(x=>x.id===b.dataset.editMember);if(!m)return;Object.entries({memberId:m.id,memberName:m.name,memberRole:m.role,memberKind:m.kind,memberClass:m.schoolClass,memberCommittee:m.committee,memberQuote:m.quote||m.bio,memberPhoto:m.photo_url}).forEach(([id,v])=>$(id).value=v||'');$('memberPreview').src=m.photo_url||'';$('memberPreview').hidden=!m.photo_url;$('memberFormHeading').textContent='Изменить участника';});
       document.querySelectorAll('[data-delete-member]').forEach(b=>b.onclick=()=>{if(confirm('Удалить участника?')){data.members=data.members.filter(x=>x.id!==b.dataset.deleteMember);save('Участник удалён.');renderAdmin();}});
-      document.querySelectorAll('[data-edit-committee]').forEach(b=>b.onclick=()=>{const c=data.committees.find(x=>x.id===b.dataset.editCommittee);if(!c)return;Object.entries({committeeId:c.id,committeeName:c.name,committeeDescription:c.description,committeeChair:c.chair}).forEach(([id,v])=>$(id).value=v||'');$('committeeFormHeading').textContent='Изменить комитет';});
-      document.querySelectorAll('[data-delete-committee]').forEach(b=>b.onclick=()=>{if(confirm('Удалить комитет?')){data.committees=data.committees.filter(x=>x.id!==b.dataset.deleteCommittee);save('Комитет удалён.');renderAdmin();}});
       document.querySelectorAll('[data-edit-project]').forEach(b=>b.onclick=()=>{const p=data.projects.find(x=>x.id===b.dataset.editProject);if(!p)return;Object.entries({projectId:p.id,projectTitle:p.title,projectDescription:p.description,projectStatus:p.status,projectDate:p.date,projectImage:p.image_url}).forEach(([id,v])=>$(id).value=v||'');$('projectPreview').src=p.image_url||'';$('projectPreview').hidden=!p.image_url;$('projectFormHeading').textContent='Изменить проект / событие';});
       document.querySelectorAll('[data-delete-project]').forEach(b=>b.onclick=()=>{if(confirm('Удалить проект или событие?')){data.projects=data.projects.filter(x=>x.id!==b.dataset.deleteProject);save('Проект удалён.');renderAdmin();}});
       document.querySelectorAll('[data-delete-gallery]').forEach(b=>b.onclick=()=>{if(confirm('Удалить фотографию из галереи?')){data.gallery=data.gallery.filter(x=>x.id!==b.dataset.deleteGallery);save('Фотография удалена.');renderAdmin();}});
     }
     $('memberForm').onsubmit=e=>{e.preventDefault();const id=val('memberId')||makeId('member');const item={id,name:val('memberName'),role:val('memberRole'),kind:$('memberKind').value,schoolClass:val('memberClass'),committee:val('memberCommittee'),quote:val('memberQuote'),photo_url:val('memberPhoto')};const i=data.members.findIndex(x=>x.id===id);if(i>=0)data.members[i]=item;else data.members.push(item);save('Карточка участника сохранена.');resetForm(['memberId','memberName','memberRole','memberClass','memberCommittee','memberQuote','memberPhoto'],'memberFormHeading','Добавить участника');$('memberPreview').hidden=true;$('memberPhotoFile').value='';renderAdmin();};
-    $('committeeForm').onsubmit=e=>{e.preventDefault();const id=val('committeeId')||makeId('committee');const item={id,name:val('committeeName'),description:val('committeeDescription'),chair:val('committeeChair')};const i=data.committees.findIndex(x=>x.id===id);if(i>=0)data.committees[i]=item;else data.committees.push(item);save('Комитет сохранён.');resetForm(['committeeId','committeeName','committeeDescription','committeeChair'],'committeeFormHeading','Добавить комитет');renderAdmin();};
     $('projectForm').onsubmit=e=>{e.preventDefault();const id=val('projectId')||makeId('project');const item={id,title:val('projectTitle'),description:val('projectDescription'),status:$('projectStatus').value,date:val('projectDate'),image_url:val('projectImage')};const i=data.projects.findIndex(x=>x.id===id);if(i>=0)data.projects[i]=item;else data.projects.unshift(item);save('Проект или событие сохранено.');resetForm(['projectId','projectTitle','projectDescription','projectDate','projectImage'],'projectFormHeading','Добавить проект / событие');$('projectStatus').value='Планируется';$('projectPreview').hidden=true;$('projectImageFile').value='';renderAdmin();};
     $('galleryForm').onsubmit=e=>{e.preventDefault();const image=val('galleryUrl');if(!image){notify('Добавьте фотографию: выберите файл или укажите URL.');return;}data.gallery.unshift({id:makeId('photo'),caption:val('galleryCaption'),image_url:image});save('Фотография добавлена в галерею.');$('galleryCaption').value='';$('galleryUrl').value='';$('galleryFile').value='';$('galleryPreview').hidden=true;renderAdmin();};
     $('clearMember').onclick=()=>{resetForm(['memberId','memberName','memberRole','memberClass','memberCommittee','memberQuote','memberPhoto'],'memberFormHeading','Добавить участника');$('memberPreview').hidden=true;};
-    $('clearCommittee').onclick=()=>resetForm(['committeeId','committeeName','committeeDescription','committeeChair'],'committeeFormHeading','Добавить комитет');
     $('clearProject').onclick=()=>{resetForm(['projectId','projectTitle','projectDescription','projectDate','projectImage'],'projectFormHeading','Добавить проект / событие');$('projectStatus').value='Планируется';$('projectPreview').hidden=true;};
     preview('memberPhotoFile','memberPreview','memberPhoto');preview('projectImageFile','projectPreview','projectImage');preview('galleryFile','galleryPreview','galleryUrl');
     document.querySelectorAll('.photo-setting').forEach(form=>{
