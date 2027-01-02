@@ -209,6 +209,16 @@ async function handle(request, env) {
     await env.DB.prepare("DELETE FROM ideas WHERE id=?").bind(ideaMatch[1]).run();
     return json({ok:true});
   }
+  if (path === "/api/likes" && request.method === "GET") {
+    const ids=(url.searchParams.get("story_ids")||"").split(",").map(x=>x.trim()).filter(Boolean).slice(0,100);
+    const visitor=String(url.searchParams.get("visitor_id")||"").slice(0,128);
+    if (!ids.length) return json({counts:{},liked:[]});
+    const marks=ids.map(()=>"?").join(",");
+    const rows=await env.DB.prepare("SELECT story_id,COUNT(*) AS count,SUM(CASE WHEN visitor_id=? THEN 1 ELSE 0 END) AS mine FROM story_likes WHERE story_id IN ("+marks+") GROUP BY story_id").bind(visitor,...ids).all();
+    const counts={},liked=[];
+    for (const row of (rows.results||[])) { counts[row.story_id]=row.count; if (row.mine) liked.push(row.story_id); }
+    return json({counts,liked});
+  }
   if (path === "/api/likes" && request.method === "POST") {
     const body=await request.json().catch(()=>null), storyId=String(body?.story_id||""), visitor=String(body?.visitor_id||"");
     if (!storyId || !visitor || storyId.length>128 || visitor.length>128) return fail("Некорректный запрос.");
