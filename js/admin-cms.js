@@ -989,7 +989,7 @@
     async function compressImage(file, callback) {
       if(!file)return;
       if(!file.type.startsWith('image/')){notify('Выберите файл изображения.');return;}
-      if(!supabase){notify('Для загрузки фотографий необходимо подключение к Supabase.');return;}
+      if(!supabase&&!api?.configured){notify('Сервер загрузки фотографий не подключён.');return;}
       const reader=new FileReader(); reader.onload=()=>{
         const img=new Image(); img.onload=()=>{
           const max=1800,scale=Math.min(1,max/Math.max(img.width,img.height));
@@ -997,8 +997,14 @@
           canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
           canvas.toBlob(async blob=>{
             if(!blob){notify('Не удалось обработать изображение.');return;}
-            const ext='jpg';
-            const path='uploads/'+Date.now()+'-'+Math.random().toString(36).slice(2,9)+'.'+ext;
+            if(api?.configured){
+              try{
+                const uploaded=await api.uploadMedia(new File([blob],'photo-'+Date.now()+'.jpg',{type:'image/jpeg'}));
+                callback(uploaded.url);
+              }catch(error){console.error(error);notify('Не удалось загрузить фотографию: '+error.message);}
+              return;
+            }
+            const path='uploads/'+Date.now()+'-'+Math.random().toString(36).slice(2,9)+'.jpg';
             const {error}=await supabase.storage.from('site-images').upload(path,blob,{contentType:'image/jpeg',upsert:false});
             if(error){console.error(error);notify('Не удалось загрузить фотографию: '+error.message);return;}
             const {data:publicData}=supabase.storage.from('site-images').getPublicUrl(path);
