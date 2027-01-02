@@ -465,9 +465,9 @@ export default {
       }
       if (request.method === "GET" && path === "/api/admin/backup") {
         const [ideas, likes, visits, broadcasts, activity, media] = await Promise.all([
-          env.DB.prepare("SELECT * FROM ideas ORDER BY created_at DESC LIMIT 10000").all(),
-          env.DB.prepare("SELECT * FROM story_likes ORDER BY created_at DESC LIMIT 50000").all(),
-          env.DB.prepare("SELECT * FROM site_visits ORDER BY visited_at DESC LIMIT 50000").all(),
+          env.DB.prepare("SELECT * FROM ideas ORDER BY created_at DESC LIMIT 5000").all(),
+          env.DB.prepare("SELECT * FROM story_likes ORDER BY created_at DESC LIMIT 5000").all(),
+          env.DB.prepare("SELECT * FROM site_visits ORDER BY visited_at DESC LIMIT 5000").all(),
           env.DB.prepare("SELECT * FROM broadcasts ORDER BY created_at DESC LIMIT 1000").all(),
           env.DB.prepare("SELECT * FROM admin_activity ORDER BY created_at DESC LIMIT 5000").all(),
           env.DB.prepare("SELECT object_key,size_bytes,content_type,created_at FROM media_assets ORDER BY created_at DESC LIMIT 20000").all()
