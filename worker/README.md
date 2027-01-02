@@ -53,7 +53,7 @@ Backend-контур интегрирован в CMS для контента, м
 1. Создать D1 database с именем `gorod-chudes`.
 2. Выполнить `schema.sql` в D1, затем один раз выполнить `seed.sql` для переноса существующих идей, лайков и агрегированной истории посещений.
 3. Подставить database ID в `wrangler.toml`.
-4. Создать `PUSH_BRIDGE_SECRET` локально (PowerShell: `$secret = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)); Write-Output $secret`) и добавить одно и то же значение в Cloudflare Worker Secrets и Supabase → Edge Function Secrets. Само значение не отправлять в переписку и не добавлять в Git.
+4. Создать `PUSH_BRIDGE_SECRET` локально (PowerShell: `$bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); $secret = -join ($bytes | ForEach-Object { $_.ToString('x2') }); Write-Output $secret`) и добавить одно и то же значение в Cloudflare Worker Secrets и Supabase → Edge Function Secrets. Само значение не отправлять в переписку и не добавлять в Git.
 5. Добавить остальные Worker secrets в Cloudflare Dashboard и проверить, что Supabase Edge Function видит `PUSH_BRIDGE_SECRET`.
 6. Развернуть Worker и проверить `/health`, затем проверить авторизацию и тестовую push-рассылку.
 7. Настроить Pages preview на ветку `migration/github-storage`, чтобы новые файлы из этой ветки действительно раздавались через GitHub Pages.
