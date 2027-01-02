@@ -163,6 +163,56 @@ async function uploadFile(request, env) {
   await githubRequest(env, path, { method:"PUT", headers:{"content-type":"application/json"}, body:JSON.stringify({message:"Upload site media via admin",content,branch:env.GITHUB_BRANCH}) });
   return json({ url:"https://" + env.GITHUB_OWNER + ".github.io/" + env.GITHUB_REPO + "/" + path, path });
 }
+function collectSupabaseMediaUrls(value, urls=new Set()) {
+  if(typeof value==="string"&&value.startsWith("https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/uploads/"))urls.add(value);
+  else if(Array.isArray(value))value.forEach(item=>collectSupabaseMediaUrls(item,urls));
+  else if(value&&typeof value==="object")Object.values(value).forEach(item=>collectSupabaseMediaUrls(item,urls));
+  return [...urls];
+}
+function replaceMediaUrls(value, mapping) {
+  if(typeof value==="string")return mapping.get(value)||value;
+  if(Array.isArray(value))return value.map(item=>replaceMediaUrls(item,mapping));
+  if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,replaceMediaUrls(item,mapping)]));
+  return value;
+}
+function bytesToBase64(bytes) {
+  let binary="";
+  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  return btoa(binary);
+}
+async function migrateSupabaseMedia(env) {
+  const content=await readContent(env);
+  const urls=collectSupabaseMediaUrls(content);
+  if(!urls.length)return {migrated:0,updated:0,total_bytes:0,files:[]};
+  if(urls.length>50)throw new Error("Too many legacy media files for one migration batch.");
+  const mapping=new Map(),files=[];
+  let totalBytes=0;
+  for(const oldUrl of urls) {
+    const source=new URL(oldUrl);
+    if(source.hostname!=="zbiuqqggfiyjmkpbxoes.supabase.co"||!source.pathname.startsWith("/storage/v1/object/public/site-images/uploads/"))throw new Error("Unexpected legacy storage URL.");
+    const response=await fetch(oldUrl,{redirect:"error"});
+    if(!response.ok)throw new Error("Could not download a legacy media file (HTTP "+response.status+").");
+    const mime=(response.headers.get("content-type")||"").split(";")[0].toLowerCase();
+    if(!mime.startsWith("image/")&&!mime.startsWith("video/"))throw new Error("Unsupported legacy media type: "+mime);
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    if(!bytes.length||bytes.length>8*1024*1024)throw new Error("A legacy media file exceeds the 8 MB migration limit.");
+    totalBytes+=bytes.length;
+    if(totalBytes>40*1024*1024)throw new Error("The migration batch exceeds 40 MB.");
+    const originalName=decodeURIComponent(source.pathname.split("/").pop()||"media");
+    const filePath="uploads/migrated/"+(await sha256(oldUrl)).slice(0,12)+"-"+safeFileName(originalName);
+    let current=null;
+    try{current=await githubRequest(env,filePath);}catch(error){if(!String(error.message).includes("Not Found"))throw error;}
+    const body={message:"Migrate media from Supabase Storage",content:bytesToBase64(bytes),branch:env.GITHUB_BRANCH};
+    if(current?.sha)body.sha=current.sha;
+    await githubRequest(env,filePath,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+    const newUrl="https://"+env.GITHUB_OWNER.toLowerCase()+".github.io/"+env.GITHUB_REPO+"/"+filePath;
+    mapping.set(oldUrl,newUrl);
+    files.push({path:filePath,bytes:bytes.length,type:mime});
+  }
+  const updatedContent=replaceMediaUrls(content,mapping);
+  await writeContent(env,updatedContent);
+  return {migrated:files.length,updated:mapping.size,total_bytes:totalBytes,files};
+}
 async function deleteUploadedFile(env, path) {
   const clean = String(path || "");
   if (!/^uploads\/[a-zA-Z0-9._/-]+$/.test(clean) || clean.includes("..") || clean.startsWith("/") || clean.endsWith("/")) {
@@ -313,6 +363,10 @@ async function handle(request, env) {
       try{await saveBroadcastHistory(env,item);}catch(error){console.error("Broadcast history save failed:",error.message);}
       return json({...result,history_item:item});
     }catch(error){return fail("Не удалось отправить рассылку: "+error.message,502);}
+  }
+  if (path === "/api/admin/migrate-storage-media" && request.method === "POST") {
+    try{return json(await migrateSupabaseMedia(env));}
+    catch(error){return fail("Перенос старых фотографий не завершён: "+error.message,502);}
   }
   if (path === "/api/admin/delete-upload" && request.method === "POST") {
     const body = await request.json().catch(() => null);
