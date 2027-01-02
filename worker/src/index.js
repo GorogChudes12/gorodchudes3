@@ -310,18 +310,30 @@ export default {
         return withCors(json(await readManifest(env, true)), request, env);
       }
       if (request.method === "PUT" && path === "/api/admin/content") {
-        const data = await request.json();
+        const payload = await request.json();
+        const data = payload.data || payload;
+        const notification = payload.notification || {};
         const required = ["members", "committees", "projects", "gallery", "albums", "stories", "settings"];
         if (!data || required.some(key => !(key in data))) return withCors(json({ error: "Неполная структура данных сайта" }, 400), request, env);
         if (JSON.stringify(data).length > 2_000_000) return withCors(json({ error: "Данные сайта слишком большие" }, 413), request, env);
         const commit = await writeManifest(data, env, admin);
         await env.DB.prepare("INSERT INTO admin_activity (id, username, action, details, created_at) VALUES (?, ?, ?, ?, ?)")
           .bind(id(), admin.username, "update_content", "Обновлены публичные данные сайта", new Date().toISOString()).run();
+        let adminPush = null, visitorPush = null;
         if (admin.supabaseUserId) {
-          try { await callSupabaseFunction("notify-admin-change", { actor_user_id: admin.supabaseUserId, full_name: admin.fullName, action: "изменил контент сайта", details: "Опубликованы изменения на сайте" }, env); }
-          catch (pushError) { console.warn("Admin activity push was not sent:", pushError.message); }
+          try { adminPush = await callSupabaseFunction("notify-admin-change", { actor_user_id: admin.supabaseUserId, full_name: admin.fullName, action: "изменил контент сайта", details: "Опубликованы изменения на сайте" }, env); }
+          catch (pushError) { adminPush = { error: pushError.message }; console.warn("Admin activity push was not sent:", pushError.message); }
         }
-        return withCors(json({ ok: true, commit }), request, env);
+        if (notification.sendSubscribers) {
+          try {
+            visitorPush = await callSupabaseFunction("send-notifications", {
+              title: String(notification.title || "Обновление сайта «Город ЧУДЕС»").slice(0, 80),
+              message: String(notification.message || "На сайте появились новости и обновления.").slice(0, 180),
+              url: String(notification.url || "./").slice(0, 500)
+            }, env);
+          } catch (pushError) { visitorPush = { error: pushError.message }; console.warn("Visitor push was not sent:", pushError.message); }
+        }
+        return withCors(json({ ok: true, commit, adminPush, visitorPush }), request, env);
       }
       if (request.method === "POST" && path === "/api/admin/migrate-media") {
         const manifest = await readManifest(env, true);
