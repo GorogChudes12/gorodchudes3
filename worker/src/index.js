@@ -385,6 +385,36 @@ export default {
         const result = await callSupabaseFunction("register-idea-push", { idea_id: ideaId, subscription: sub }, env);
         return withCors(json({ ok: true, registered: !!result.registered }), request, env);
       }
+      if (request.method === "POST" && path === "/api/admin/migrate-private-data") {
+        const [legacyIdeas, legacyLikes, legacyVisits, legacyContent] = await Promise.all([
+          supabaseRest("/rest/v1/idea_submissions?select=id,name,school_class,category,message,status,created_at&order=created_at.asc&limit=10000", env),
+          supabaseRest("/rest/v1/story_likes?select=story_id,visitor_id,created_at&limit=10000", env),
+          supabaseRest("/rest/v1/site_visits?select=id,visitor_id,page_path,visited_at&order=id.asc&limit=10000", env),
+          supabaseRest("/rest/v1/site_content?select=broadcasts&id=eq.1", env)
+        ]);
+        const legacyBroadcasts = Array.isArray(legacyContent?.[0]?.broadcasts) ? legacyContent[0].broadcasts : [];
+        const statements = [];
+        for (const idea of (legacyIdeas || [])) {
+          const created = idea.created_at || new Date().toISOString();
+          statements.push(env.DB.prepare("INSERT OR IGNORE INTO ideas (id, name, school_class, category, message, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(String(idea.id), idea.name || "Ученик", idea.school_class || "", idea.category === "website" ? "website" : "school", idea.message || "", ["pending","approved","rejected"].includes(idea.status) ? idea.status : "pending", created, created));
+        }
+        for (const like of (legacyLikes || [])) {
+          statements.push(env.DB.prepare("INSERT OR IGNORE INTO story_likes (story_id, visitor_id, created_at) VALUES (?, ?, ?)")
+            .bind(String(like.story_id), String(like.visitor_id), like.created_at || new Date().toISOString()));
+        }
+        for (const visit of (legacyVisits || [])) {
+          statements.push(env.DB.prepare("INSERT OR IGNORE INTO site_visits (source_id, visitor_id, page_path, visited_at) VALUES (?, ?, ?, ?)")
+            .bind("supabase:" + String(visit.id), String(visit.visitor_id), String(visit.page_path || "/"), visit.visited_at || new Date().toISOString()));
+        }
+        for (const item of legacyBroadcasts) {
+          const broadcastId = String(item.id || id());
+          statements.push(env.DB.prepare("INSERT OR IGNORE INTO broadcasts (id, title, message, url, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)")
+            .bind(broadcastId, String(item.title || "Рассылка"), String(item.message || ""), String(item.url || "./"), item.created_at || new Date().toISOString(), "legacy"));
+        }
+        for (let i = 0; i < statements.length; i += 100) await env.DB.batch(statements.slice(i, i + 100));
+        return withCors(json({ ok: true, imported: { ideas: (legacyIdeas || []).length, likes: (legacyLikes || []).length, visits: (legacyVisits || []).length, broadcasts: legacyBroadcasts.length }, note: "Повторный запуск безопасен: записи импортируются с защитой от дублей." }), request, env);
+      }
       if (request.method === "GET" && path === "/api/admin/ideas") {
         const result = await env.DB.prepare("SELECT id, name, school_class, category, message, status, created_at FROM ideas ORDER BY created_at DESC LIMIT 500").all();
         return withCors(json(result.results || []), request, env);
