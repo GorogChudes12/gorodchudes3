@@ -129,7 +129,7 @@
   }
   async function loadRemoteData() {
     if (window.GOROD_API?.configured) {
-      const remote = await window.GOROD_API.get('/api/content');
+      const remote = await window.GOROD_API.get('/api/admin/content');
       data = normalizeData(remote);
       lastSavedData = clone(data);
       try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
@@ -884,8 +884,10 @@
             migrateStorageMedia.disabled=false;
             return;
           }
-          if(migrateStorageStatus)migrateStorageStatus.textContent='Перенесено файлов: '+result.migrated+'. Обновляем страницу…';
-          setTimeout(()=>location.reload(),1400);
+          await loadRemoteData();
+          renderAdmin();
+          if(migrateStorageStatus)migrateStorageStatus.textContent='Перенесено файлов: '+result.migrated+'. Ссылки обновлены. GitHub Pages ещё публикует файлы, поэтому изображения могут появиться через минуту.';
+          migrateStorageMedia.disabled=true;
         }catch(error){
           console.error('Legacy media migration failed:',error);
           if(migrateStorageStatus)migrateStorageStatus.textContent='Перенос не завершён: '+(error.message||'ошибка');
