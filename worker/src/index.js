@@ -347,7 +347,7 @@ async function handle(request, env) {
     const body=await request.json().catch(()=>null);
     const action=String(body?.action||"изменил данные сайта").replace(/[<>]/g,"").slice(0,120);
     const details=String(body?.details||"").replace(/[<>]/g,"").slice(0,240);
-    try{return json(await callPushBridge(env,{action:"admin-change",username:user.username,action_text:action,details}));}
+    try{return json(await callPushBridge(env,{action:"admin-change",username:user.username,full_name:user.full_name,action_text:action,details}));}
     catch(error){return fail("Не удалось отправить уведомление администраторам: "+error.message,502);}
   }
   if (path === "/api/admin/notifications/broadcast" && request.method === "POST") {
