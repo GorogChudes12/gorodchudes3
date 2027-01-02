@@ -23,7 +23,7 @@
     const visitKey = 'gorod-chudes-visited:' + pagePath;
     if (!sessionStorage.getItem(visitKey)) {
       sessionStorage.setItem(visitKey, '1');
-      api.trackVisit(visitorId, pagePath).catch(error => console.warn('Не удалось записать посещение:', error.message));
+      api.recordVisit(visitorId, pagePath).catch(error => console.warn('Не удалось записать посещение:', error.message));
     }
   } catch (error) {
     console.warn('Аналитика недоступна:', error.message);
