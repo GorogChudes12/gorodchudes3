@@ -15,7 +15,7 @@ function corsHeaders(request, env) {
     return {
       "access-control-allow-origin": origin || "*",
       "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-      "access-control-allow-headers": "content-type,authorization,x-file-name,x-file-sha256",
+      "access-control-allow-headers": "content-type,authorization,x-file-name,x-file-sha256,x-file-size",
       "access-control-max-age": "86400",
       "vary": "Origin"
     };
@@ -418,7 +418,7 @@ export default {
         const isImage = ALLOWED_IMAGE_TYPES.has(type), isVideo = ALLOWED_VIDEO_TYPES.has(type);
         if (!isImage && !isVideo) return withCors(json({ error: "Поддерживаются JPG, PNG, WebP, GIF, MP4 и WebM" }, 415), request, env);
         const max = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
-        const declared = Number(request.headers.get("content-length") || 0);
+        const declared = Number(request.headers.get("content-length") || request.headers.get("x-file-size") || 0);
         if (declared > max) return withCors(json({ error: "Файл превышает допустимый размер" }, 413), request, env);
         if (!declared) return withCors(json({ error: "Не удалось определить размер файла. Повторите загрузку." }, 411), request, env);
         const ext = type.split("/")[1].replace("jpeg", "jpg");
