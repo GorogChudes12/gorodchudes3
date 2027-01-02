@@ -489,8 +489,11 @@ export default {
         const keys = new Set();
         const scanMedia = value => {
           if (typeof value === "string") {
-            const matches = value.matchAll(/\\/media\\/([a-zA-Z0-9/_-]+\\.(?:jpg|jpeg|png|webp|gif|mp4|webm))/ig);
-            for (const match of matches) keys.add(match[1]);
+            for (const segment of value.split("/media/").slice(1)) {
+              const key = segment.split("?")[0].split("#")[0].split('"')[0].split("'")[0].split(" ")[0];
+              const lower = key.toLowerCase();
+              if ([".jpg",".jpeg",".png",".webp",".gif",".mp4",".webm"].some(ext => lower.endsWith(ext))) keys.add(key);
+            }
           } else if (Array.isArray(value)) value.forEach(scanMedia);
           else if (value && typeof value === "object") Object.values(value).forEach(scanMedia);
         };
