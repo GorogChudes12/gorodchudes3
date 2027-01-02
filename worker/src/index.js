@@ -214,12 +214,13 @@ export default {
         const max = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
         const declared = Number(request.headers.get("content-length") || 0);
         if (declared > max) return withCors(json({ error: "Файл превышает допустимый размер" }, 413), request, env);
+        if (!declared) return withCors(json({ error: "Не удалось определить размер файла. Повторите загрузку." }, 411), request, env);
         const ext = type.split("/")[1].replace("jpeg", "jpg");
         const key = "uploads/" + new Date().toISOString().slice(0, 10) + "/" + id() + "-" + filename.replace(/\.[^.]+$/, "") + "." + ext;
         await env.MEDIA.put(key, request.body, { httpMetadata: { contentType: type }, customMetadata: { uploadedBy: admin.username, originalName: filename } });
         const result = await env.DB.prepare("INSERT INTO admin_activity (id, username, action, details, created_at) VALUES (?, ?, ?, ?, ?)")
           .bind(id(), admin.username, "upload_media", key, new Date().toISOString()).run();
-        return withCors(json({ key, url: "/media/" + key, ok: true }), request, env);
+        return withCors(json({ key, url: new URL("/media/" + key, request.url).href, ok: true }), request, env);
       }
       if (request.method === "DELETE" && path.startsWith("/api/admin/media/")) {
         const key = decodeURIComponent(path.slice("/api/admin/media/".length));
