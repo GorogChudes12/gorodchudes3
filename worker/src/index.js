@@ -52,11 +52,13 @@ async function sign(value, secret) {
   return new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)));
 }
 async function issueSession(admin, env) {
+  const jti = crypto.randomUUID();
+  const expires = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString();
   const payload = base64url(new TextEncoder().encode(JSON.stringify({
-    sub: admin.username, name: admin.fullName, exp: Math.floor(Date.now() / 1000) + 8 * 60 * 60
+    sub: admin.username, name: admin.fullName, jti, exp: Math.floor(Date.parse(expires) / 1000)
   })));
   const signature = base64url(await sign(payload, env.SESSION_SECRET));
-  return payload + "." + signature;
+  return { token: payload + "." + signature, jti, expires };
 }
 async function requireAdmin(request, env) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
@@ -70,8 +72,10 @@ async function requireAdmin(request, env) {
   if (diff !== 0) return null;
   try {
     const data = JSON.parse(new TextDecoder().decode(fromBase64(payload.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - payload.length % 4) % 4))));
-    if (!data.sub || !data.exp || data.exp < Math.floor(Date.now() / 1000)) return null;
-    return { username: data.sub, fullName: data.name || data.sub };
+    if (!data.sub || !data.exp || !data.jti || data.exp < Math.floor(Date.now() / 1000)) return null;
+    const active = await env.DB.prepare("SELECT token_id FROM admin_sessions WHERE token_id = ? AND expires_at > ?").bind(data.jti, new Date().toISOString()).first();
+    if (!active) return null;
+    return { username: data.sub, fullName: data.name || data.sub, jti: data.jti };
   } catch { return null; }
 }
 async function verifyPassword(password, record) {
@@ -182,17 +186,29 @@ export default {
         const username = String(body.username || "").trim();
         const password = String(body.password || "");
         if (!username || !password || password.length > 256) return withCors(json({ error: "Введите логин и пароль" }, 400), request, env);
+        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+        const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+        const attempts = await env.DB.prepare("SELECT COUNT(*) AS count FROM auth_attempts WHERE ip_address = ? AND attempted_at >= ?").bind(ip, since).first();
+        if (Number(attempts?.count || 0) >= 5) return withCors(json({ error: "Слишком много попыток. Подождите 15 минут." }, 429), request, env);
+        await env.DB.prepare("INSERT INTO auth_attempts (ip_address, attempted_at) VALUES (?, ?)").bind(ip, new Date().toISOString()).run();
         let admins = [];
         try { admins = JSON.parse(env.ADMIN_USERS_JSON || "[]"); } catch {}
         const admin = admins.find(item => item.username === username);
         if (!admin || !(await verifyPassword(password, admin))) return withCors(json({ error: "Неверный логин или пароль" }, 401), request, env);
         if (!env.SESSION_SECRET) return withCors(json({ error: "Сервер авторизации ещё не настроен" }, 503), request, env);
-        const token = await issueSession(admin, env);
-        return withCors(json({ token, user: { username: admin.username, fullName: admin.fullName } }), request, env);
+        const session = await issueSession(admin, env);
+        await env.DB.prepare("INSERT INTO admin_sessions (token_id, username, expires_at, created_at) VALUES (?, ?, ?, ?)")
+          .bind(session.jti, admin.username, session.expires, new Date().toISOString()).run();
+        return withCors(json({ token: session.token, user: { username: admin.username, fullName: admin.fullName }, expires_at: session.expires }), request, env);
       }
       const admin = await requireAdmin(request, env);
       if (request.method === "GET" && path === "/api/auth/me") {
-        return withCors(admin ? json({ user: admin }) : json({ error: "Требуется вход" }, 401), request, env);
+        return withCors(admin ? json({ user: { username: admin.username, fullName: admin.fullName } }) : json({ error: "Требуется вход" }, 401), request, env);
+      }
+      if (request.method === "POST" && path === "/api/auth/logout") {
+        if (!admin) return withCors(json({ error: "Требуется вход" }, 401), request, env);
+        await env.DB.prepare("DELETE FROM admin_sessions WHERE token_id = ?").bind(admin.jti).run();
+        return withCors(json({ ok: true }), request, env);
       }
       if (path.startsWith("/api/admin/") && !admin) return withCors(json({ error: "Требуется вход администратора" }, 401), request, env);
 
