@@ -252,6 +252,7 @@ export default {
         const body = await request.json();
         const username = String(body.username || "").trim();
         await env.DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ?").bind(new Date(Date.now() - 86400000).toISOString()).run();
+        await env.DB.prepare("DELETE FROM auth_attempts WHERE attempted_at < ?").bind(new Date(Date.now() - 86400000).toISOString()).run();
         let admins = [];
         try { admins = JSON.parse(env.ADMIN_USERS_JSON || "[]"); } catch {}
         const record = admins.find(item => item.username === username);
@@ -465,6 +466,7 @@ export default {
         const recent = await env.DB.prepare("SELECT COUNT(*) AS count FROM idea_rate_limits WHERE ip_address = ? AND submitted_at >= ?").bind(ip, since).first();
         if (Number(recent?.count || 0) >= 3) return withCors(json({ error: "Слишком много предложений. Попробуйте позже." }, 429), request, env);
         const now = new Date().toISOString(), ideaId = id();
+        await env.DB.prepare("DELETE FROM idea_rate_limits WHERE submitted_at < ?").bind(new Date(Date.now() - 86400000).toISOString()).run();
         await env.DB.prepare("INSERT INTO idea_rate_limits (ip_address, submitted_at) VALUES (?, ?)").bind(ip, now).run();
         await env.DB.prepare("INSERT INTO ideas (id, name, school_class, category, message, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)")
           .bind(ideaId, name, schoolClass, category, message, now, now).run();
@@ -646,7 +648,18 @@ export default {
         const body = await request.json();
         const visitorId = String(body.visitor_id || "").slice(0, 120);
         const pagePath = String(body.page_path || "/").slice(0, 200);
-        if (visitorId) await env.DB.prepare("INSERT INTO site_visits (visitor_id, page_path, visited_at) VALUES (?, ?, ?)").bind(visitorId, pagePath, new Date().toISOString()).run();
+        const now = new Date(), nowIso = now.toISOString();
+        if (visitorId) {
+          const recent = await env.DB.prepare("SELECT id FROM site_visits WHERE visitor_id = ? AND page_path = ? AND visited_at >= ? LIMIT 1")
+            .bind(visitorId, pagePath, new Date(now.getTime() - 60 * 1000).toISOString()).first();
+          if (!recent) await env.DB.prepare("INSERT INTO site_visits (visitor_id, page_path, visited_at) VALUES (?, ?, ?)")
+            .bind(visitorId, pagePath, nowIso).run();
+          const maintenance = await env.DB.prepare("SELECT last_run FROM maintenance WHERE task = 'visits'").first();
+          if (!maintenance || Date.parse(maintenance.last_run) < now.getTime() - 24 * 60 * 60 * 1000) {
+            await env.DB.prepare("DELETE FROM site_visits WHERE visited_at < ?").bind(new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000).toISOString()).run();
+            await env.DB.prepare("INSERT OR REPLACE INTO maintenance (task,last_run) VALUES ('visits',?)").bind(nowIso).run();
+          }
+        }
         return withCors(json({ ok: true }), request, env);
       }
       if (request.method === "GET" && path === "/api/admin/analytics") {
