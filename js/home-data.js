@@ -8,7 +8,6 @@ function eventState(p){const s=String(p.status||'').toLocaleLowerCase('ru');if(/
 function plural(n,a,b,c){const x=n%10,y=n%100;return x===1&&y!==11?a:x>=2&&x<=4&&(y<12||y>14)?b:c}
 let galleryItems=[],storyItems=[],storyTimer=null,storyIndex=0;
 let selectedTeamCampus='second',selectedCommitteeCampus='second';
-let selectedTeamCampus='second',selectedCommitteeCampus='second';
 function render(data){
  const allCommittees=Array.isArray(data.committees)?data.committees:[];
  const allMembers=Array.isArray(data.members)?data.members:[];
