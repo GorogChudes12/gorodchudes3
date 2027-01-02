@@ -29,7 +29,7 @@ Do not put any of these values in `js/config.js`, HTML, or other public files.
 - `POST /api/auth/login`
 - `GET /api/admin/content`
 - `PUT /api/admin/content`
-- `POST /api/admin/media` (raw file body; image limit 10 MB, video limit 50 MB, 8 GB total project media cap, SHA-256 deduplication)
+- `POST /api/admin/media` (raw file body; image limit 10 MB, video limit 50 MB, 6 GB total project media cap, SHA-256 deduplication)
 - `DELETE /api/admin/media/:key` (refuses to delete an object still referenced by the public manifest)
 - `POST /api/ideas`
 - `GET /api/admin/ideas`
