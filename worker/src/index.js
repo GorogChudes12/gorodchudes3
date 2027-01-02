@@ -207,8 +207,14 @@ async function migrateSupabaseMedia(env) {
     await githubRequest(env,filePath,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
     const newUrl="https://"+env.GITHUB_OWNER.toLowerCase()+".github.io/"+env.GITHUB_REPO+"/"+filePath;
     mapping.set(oldUrl,newUrl);
-    files.push({path:filePath,bytes:bytes.length,type:mime});
+    files.push({path:filePath,url:newUrl,bytes:bytes.length,type:mime});
   }
+  const checks=await Promise.all(files.map(async file=>{
+    const probe=await fetch(file.url,{method:"HEAD",cache:"no-store"});
+    return {path:file.path,ok:probe.ok,status:probe.status};
+  }));
+  const unpublished=checks.filter(check=>!check.ok);
+  if(unpublished.length)throw new Error("GitHub Pages ещё не опубликовал новые файлы. Ссылки на сайте не менялись; настройте Pages для migration/github-storage или повторите перенос после публикации.");
   const updatedContent=replaceMediaUrls(content,mapping);
   await writeContent(env,updatedContent);
   return {migrated:files.length,updated:mapping.size,total_bytes:totalBytes,files};
