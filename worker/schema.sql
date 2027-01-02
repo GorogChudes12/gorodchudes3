@@ -7,7 +7,9 @@ CREATE TABLE IF NOT EXISTS admin_users (
   password_salt TEXT NOT NULL,
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  notification_sent_at INTEGER,
+  author_notification_sent_at INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS admin_sessions (
