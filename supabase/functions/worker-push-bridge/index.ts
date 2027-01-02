@@ -124,6 +124,7 @@ Deno.serve(async request => {
       const { data: subs, error } = await client.from("admin_push_subscriptions").select("endpoint,p256dh,auth");
       if (error) throw error;
       const result = await deliver(client, subs || [], {
+        id: "idea-" + String(body.idea_id || crypto.randomUUID()),
         title: "Новая идея — «Город ЧУДЕС»",
         body: name + (schoolClass ? " · " + schoolClass : "") + " · " + category,
         url: "https://gorogchudes12.github.io/gorodchudes3/admin.html"
@@ -137,6 +138,7 @@ Deno.serve(async request => {
       if (error) throw error;
       if (!sub) return json({ sent: 0, failed: 0, removed: 0, subscribed: false });
       const result = await deliver(client, [sub], {
+        id: "idea-approved-" + ideaId,
         title: "Твою идею одобрили!",
         body: "Команда «Город ЧУДЕС» опубликовала твоё предложение в ленте идей.",
         url: "https://gorogchudes12.github.io/gorodchudes3/ideas.html"
@@ -154,6 +156,7 @@ Deno.serve(async request => {
       const { data: subs, error } = await client.from("admin_push_subscriptions").select("endpoint,p256dh,auth").neq("admin_user_id", profile.user_id);
       if (error) throw error;
       const result = await deliver(client, subs || [], {
+        id: crypto.randomUUID(),
         title: "Изменение на сайте «Город ЧУДЕС»",
         body: "Администратор " + profile.full_name + ": " + actionText + (details ? " · " + details : ""),
         url: "https://gorogchudes12.github.io/gorodchudes3/admin.html"
