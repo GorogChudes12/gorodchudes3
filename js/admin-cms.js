@@ -895,7 +895,8 @@
       if(typeof value==='string') {
         try {
           const url=new URL(value,window.location.href);
-          const marker='/gorodchudes3/uploads/';
+          const siteRoot=window.location.pathname.split('/').filter(Boolean)[0]||'gorodchudes3';
+          const marker='/'+siteRoot+'/uploads/';
           const index=url.pathname.indexOf(marker);
           if(url.hostname==='gorogchudes12.github.io'&&index>=0)paths.add(decodeURIComponent(url.pathname.slice(index+1)));
         } catch {}
@@ -1063,7 +1064,7 @@
       const root=$('albumAdminList'),select=$('albumEvent');if(!root||!select)return;
       select.innerHTML=data.projects.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.title)+'</option>').join('')||'<option value="">Сначала создайте событие</option>';
       root.innerHTML=(data.albums||[]).map(a=>{const p=data.projects.find(x=>x.id===a.event_id);return '<div class="admin-list-row"><div><b>'+esc(a.title)+'</b><small>'+esc(p?.title||'Событие не найдено')+' · '+(a.photos||[]).length+' фото</small></div><button class="delete-link" type="button" data-delete-album="'+esc(a.id)+'">Удалить</button></div>';}).join('')||'<p class="admin-help">Альбомов пока нет.</p>';
-      root.querySelectorAll('[data-delete-album]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить альбом? Неиспользуемые фотографии будут удалены из нового хранилища.'))return;const previous=clone(data.albums||[]),removed=previous.find(a=>a.id===b.dataset.deleteAlbum);data.albums=previous.filter(a=>a.id!==b.dataset.deleteAlbum);data.projects=data.projects.map(p=>p.album_id===b.dataset.deleteAlbum?({...p,album_id:''}):p);if(await save('Альбом удалён.')){await cleanupRemovedMedia(removed);renderAdmin();}else data.albums=previous;});
+      root.querySelectorAll('[data-delete-album]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить альбом? Неиспользуемые фотографии будут удалены из нового хранилища.'))return;const previous=clone(data.albums||[]),previousProjects=clone(data.projects),removed=previous.find(a=>a.id===b.dataset.deleteAlbum);data.albums=previous.filter(a=>a.id!==b.dataset.deleteAlbum);data.projects=data.projects.map(p=>p.album_id===b.dataset.deleteAlbum?({...p,album_id:''}):p);if(await save('Альбом удалён.')){await cleanupRemovedMedia(removed);renderAdmin();}else{data.albums=previous;data.projects=previousProjects;}});
     }
     const albumForm=$('albumForm');
     if(albumForm){
