@@ -85,13 +85,21 @@
       notice.textContent = 'Отправляем идею…';
       notice.classList.remove('error','success');
       try {
-        const {data:createdIdea, error} = await client.from('idea_submissions').insert(payload).select('id').single();
+        const {data:createdIdea, error} = await client.functions.invoke('submit-idea', {body:payload});
         if (error) throw error;
+        if (!createdIdea?.idea_id) throw new Error('Idea id was not returned.');
+        // Keep the existing administrator notification flow intact.
+        try {
+          const {error:adminPushError}=await client.functions.invoke('send-idea-notification',{body:{idea_id:createdIdea.idea_id}});
+          if (adminPushError) console.warn('Administrator notification was not sent:',adminPushError.message);
+        } catch (adminPushError) {
+          console.warn('Administrator notification failed:',adminPushError);
+        }
         let pushReady = false;
         if (wantsPush) {
           try {
             const permission = permissionPromise ? await permissionPromise : (('Notification' in window) ? Notification.permission : 'unsupported');
-            if (permission === 'granted') pushReady = await registerAuthorPush(createdIdea.id);
+            if (permission === 'granted') pushReady = await registerAuthorPush(createdIdea.idea_id);
           } catch (pushError) {
             console.warn('Could not register idea approval notification:', pushError);
           }
