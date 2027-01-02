@@ -65,19 +65,23 @@
     }
     notify(message + ' Изменения опубликованы для всех посетителей.');
     lastSavedData = clone(data);
-    // Push delivery is optional until the Edge Function and VAPID secrets are configured.
     try {
-      const sessionResult=await supabase.auth.getSession();
-      if(sessionResult.data.session && shouldNotifySubscribers){
-        const isStory=isNewStory || /история опубликована/i.test(message);
-        const {error:pushError}=await supabase.functions.invoke('send-notifications',{body:{
-          title:isStory?'Новая история в «Городе ЧУДЕС»':'Обновление сайта «Город ЧУДЕС»',
-          message:isStory?'Загляни посмотреть новую историю!':'На сайте появились новости и обновления.',
-          url:isStory?'./#stories':'./'
+      const sessionResult = await supabase.auth.getSession();
+      if (sessionResult.data.session && shouldNotifySubscribers) {
+        const action = String(message || 'изменил данные сайта').replace(/[.!]+$/,'').slice(0,120);
+        const { error: adminPushError } = await supabase.functions.invoke('notify-admin-change', {
+          body: { action, details: isNewStory ? 'Опубликована новая история' : 'Обновлён контент сайта' }
+        });
+        if (adminPushError) console.warn('Admin activity notification was not sent:', adminPushError.message);
+        const isStory = isNewStory || /история опубликована/i.test(message);
+        const { error: pushError } = await supabase.functions.invoke('send-notifications', { body: {
+          title: isStory ? 'Новая история в «Городе ЧУДЕС»' : 'Обновление сайта «Город ЧУДЕС»',
+          message: isStory ? 'Загляни посмотреть новую историю!' : 'На сайте появились новости и обновления.',
+          url: isStory ? './#stories' : './'
         }});
-        if(pushError)console.warn('Push notification was not sent:',pushError.message);
+        if (pushError) console.warn('Visitor push notification was not sent:', pushError.message);
       }
-    } catch(pushError) { console.warn('Push notification setup is incomplete:',pushError); }
+    } catch (pushError) { console.warn('Push notification setup is incomplete:', pushError); }
     return true;
   }
   async function loadRemoteData() {
@@ -691,11 +695,29 @@
   }
   boot();
 
+  function adminTimeGreeting() {
+    const hour = new Date().getHours();
+    if (hour >= 5 && hour < 12) return 'Доброе утро';
+    if (hour >= 12 && hour < 18) return 'Добрый день';
+    if (hour >= 18 && hour < 23) return 'Добрый вечер';
+    return 'Доброй ночи';
+  }
+  async function showAdminGreeting(user) {
+    const target = $('adminGreeting');
+    if (!target || !supabase || !user) return;
+    const { data: profile, error } = await supabase.from('admin_profiles')
+      .select('full_name').eq('user_id', user.id).maybeSingle();
+    if (error || !profile?.full_name) {
+      target.textContent = 'Кабинет администратора';
+      return;
+    }
+    target.textContent = adminTimeGreeting() + ', ' + profile.full_name;
+  }
   function initAdminGate() {
     const login = $('adminLogin');
     const workspace = $('adminWorkspace');
     const form = $('adminLoginForm');
-    const email = $('adminEmail');
+    const username = $('adminUsername');
     const password = $('adminPassword');
     const error = $('loginError');
     async function isAdmin(user) {
@@ -718,6 +740,7 @@
       workspace.hidden = false;
       const headerTabs = $('adminHeaderTabs'); if (headerTabs) headerTabs.hidden = false;
       const menuToggle = $('adminMenuToggle'); if (menuToggle) menuToggle.hidden = false;
+      await showAdminGreeting(user);
       initAdmin();
     }
     if (supabase) {
@@ -731,29 +754,41 @@
     form.addEventListener('submit', async event => {
       event.preventDefault();
       error.hidden = true;
+      const loginName = username.value.trim();
       if (!supabase) { error.textContent = 'Сервис входа временно недоступен.'; error.hidden = false; return; }
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-        email: email.value.trim(), password: password.value
-      });
-      if (authError) {
-        error.textContent = 'Не удалось войти. Проверьте электронную почту и пароль.';
+      const submit = form.querySelector('button[type="submit"],button:not([type])');
+      if (submit) submit.disabled = true;
+      try {
+        const { data: loginData, error: loginError } = await supabase.functions.invoke('admin-login', {
+          body: { username: loginName, password: password.value }
+        });
+        if (loginError || !loginData?.access_token || !loginData?.refresh_token) {
+          throw new Error('Не удалось войти. Проверьте логин и пароль.');
+        }
+        const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
+          access_token: loginData.access_token,
+          refresh_token: loginData.refresh_token
+        });
+        if (sessionError || !sessionData.session) throw new Error('Не удалось создать защищённую сессию. Повторите вход.');
+        if (!(await isAdmin(sessionData.session.user))) {
+          await supabase.auth.signOut();
+          throw new Error('У этой учётной записи нет прав администратора.');
+        }
+        password.value = '';
+        await loadRemoteData();
+        render();
+        login.hidden = true;
+        workspace.hidden = false;
+        const headerTabs = $('adminHeaderTabs'); if (headerTabs) headerTabs.hidden = false;
+        const menuToggle = $('adminMenuToggle'); if (menuToggle) menuToggle.hidden = false;
+        await showAdminGreeting(sessionData.session.user);
+        initAdmin();
+      } catch (loginError) {
+        error.textContent = loginError?.message || 'Не удалось войти. Проверьте логин и пароль.';
         error.hidden = false;
-        return;
+      } finally {
+        if (submit) submit.disabled = false;
       }
-      if (!(await isAdmin(authData.user))) {
-        await supabase.auth.signOut();
-        error.textContent = 'У этой учётной записи нет прав администратора.';
-        error.hidden = false;
-        return;
-      }
-      password.value = '';
-      await loadRemoteData();
-      render();
-      login.hidden = true;
-      workspace.hidden = false;
-      const headerTabs = $('adminHeaderTabs'); if (headerTabs) headerTabs.hidden = false;
-      const menuToggle = $('adminMenuToggle'); if (menuToggle) menuToggle.hidden = false;
-      initAdmin();
     });
     $('adminLogout').addEventListener('click', async () => {
       if (supabase) await supabase.auth.signOut();
@@ -764,10 +799,9 @@
       login.hidden = false;
       password.value = '';
       error.hidden = true;
-      password.focus();
+      username.focus();
     });
   }
-
   function initAdmin() {
     const analyticsRefresh = $('analyticsRefresh');
     if (analyticsRefresh) analyticsRefresh.addEventListener('click', loadSiteAnalytics);
