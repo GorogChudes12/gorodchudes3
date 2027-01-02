@@ -450,7 +450,8 @@ async function handle(request, env) {
   if (path === "/api/analytics/visit" && request.method === "POST") {
     const body=await request.json().catch(()=>null), visitor=String(body?.visitor_id||"").slice(0,128), page=String(body?.page_path||"/").slice(0,200);
     if (!visitor) return fail("visitor_id required");
-    await env.DB.prepare("INSERT INTO site_visits(visitor_id,page_path,visited_at) VALUES(?,?,?)").bind(visitor,page,Math.floor(Date.now()/1000)).run();
+    const visitorHash=await sha256(visitor);
+    await env.DB.prepare("INSERT INTO site_visits(visitor_id,page_path,visited_at) VALUES(?,?,?)").bind(visitorHash,page,Math.floor(Date.now()/1000)).run();
     return json({ok:true});
   }
   if (path === "/api/admin/analytics" && request.method === "GET") {
@@ -459,12 +460,12 @@ async function handle(request, env) {
     const [total,recent,sessions,daily,pages,legacyTotal,legacyRecent,legacySessions,legacyDaily,legacyPages]=await Promise.all([
       env.DB.prepare("SELECT COUNT(*) AS count FROM site_visits").first(),
       env.DB.prepare("SELECT COUNT(*) AS count FROM site_visits WHERE visited_at>=?").bind(since).first(),
-      env.DB.prepare("SELECT COUNT(DISTINCT visitor_id) AS count FROM site_visits WHERE visited_at>=?").bind(since).first(),
+      env.DB.prepare("SELECT COUNT(DISTINCT visitor_id) AS count FROM (SELECT visitor_id FROM site_visits WHERE visited_at>=? UNION SELECT visitor_hash AS visitor_id FROM legacy_site_visit_sessions WHERE last_seen_at>=?)").bind(since,since).first(),
       env.DB.prepare("SELECT date(visited_at,'unixepoch') AS day,COUNT(*) AS count FROM site_visits WHERE visited_at>=? GROUP BY day ORDER BY day DESC LIMIT 30").bind(since).all(),
       env.DB.prepare("SELECT page_path,COUNT(*) AS count FROM site_visits WHERE visited_at>=? GROUP BY page_path ORDER BY count DESC LIMIT 20").bind(since).all(),
       env.DB.prepare("SELECT COALESCE(SUM(views),0) AS count FROM legacy_site_visit_summary WHERE page_path='__all__'").first(),
       env.DB.prepare("SELECT COALESCE(SUM(views),0) AS count FROM legacy_site_visit_summary WHERE page_path='__all__' AND day>=?").bind(sinceDay).first(),
-      env.DB.prepare("SELECT COALESCE(SUM(unique_sessions),0) AS count FROM legacy_site_visit_summary WHERE page_path='__all__' AND day>=?").bind(sinceDay).first(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM legacy_site_visit_sessions WHERE last_seen_at>=?").bind(since).first(),
       env.DB.prepare("SELECT day,views AS count FROM legacy_site_visit_summary WHERE page_path='__all__' AND day>=? ORDER BY day DESC LIMIT 30").bind(sinceDay).all(),
       env.DB.prepare("SELECT page_path,SUM(views) AS count FROM legacy_site_visit_summary WHERE page_path<>'__all__' AND day>=? GROUP BY page_path ORDER BY count DESC LIMIT 20").bind(sinceDay).all()
     ]);
@@ -479,7 +480,7 @@ async function handle(request, env) {
     return json({
       total:(total?.count||0)+(legacyTotal?.count||0),
       recent:(recent?.count||0)+(legacyRecent?.count||0),
-      sessions:(sessions?.count||0)+(legacySessions?.count||0),
+      sessions:sessions?.count||0,
       daily:combinedDaily,
       pages:combinedPages
     });
