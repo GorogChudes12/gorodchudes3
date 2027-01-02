@@ -971,7 +971,7 @@
       enableAdminIdeaPush.disabled=true;
       if(status)status.textContent='Подключаем уведомления…';
       try{
-        if(!supabase||!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window))throw new Error('Браузер не поддерживает push-уведомления.');
+        if((!supabase&&!api?.configured)||!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window))throw new Error('Браузер не поддерживает push-уведомления.');
         const permission=await Notification.requestPermission();
         if(permission!=='granted')throw new Error('Разрешение на уведомления не предоставлено.');
         const publicKey='BJUkZ3qO_GhUMalfWw8D8FQ5yL9APtk_QaVrE0d3iDWuLRXNxTqV3RFx-VCrYIJY__YIJYwU4f0fOCNMoYh55i0';
@@ -982,8 +982,11 @@
         let subscription=await registration.pushManager.getSubscription();
         if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});
         const json=subscription.toJSON();
-        const {error}=await supabase.rpc('register_admin_push_subscription',{p_endpoint:json.endpoint,p_p256dh:json.keys.p256dh,p_auth:json.keys.auth});
-        if(error)throw error;
+        if(api?.configured) await api.registerAdminPush(json);
+        else {
+          const {error}=await supabase.rpc('register_admin_push_subscription',{p_endpoint:json.endpoint,p_p256dh:json.keys.p256dh,p_auth:json.keys.auth});
+          if(error)throw error;
+        }
         if(status)status.textContent='Готово! Это устройство будет получать уведомления о новых идеях.';
         enableAdminIdeaPush.textContent='Уведомления администратора включены';
       }catch(error){
