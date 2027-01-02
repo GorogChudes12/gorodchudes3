@@ -11,6 +11,8 @@ GITHUB_MANIFEST_PATH = "data/site-content.json"
 ALLOWED_ORIGINS = "https://gorogchudes12.github.io"
 MEDIA_PUBLIC_PREFIX = "/media/"
 SUPABASE_URL = "https://zbiuqqggfiyjmkpbxoes.supabase.co"
+SITE_BASE_URL = "https://gorogchudes12.github.io/gorodchudes3/"
+SITE_ADMIN_URL = "https://gorogchudes12.github.io/gorodchudes3/admin.html"
 
 [[d1_databases]]
 binding = "DB"
