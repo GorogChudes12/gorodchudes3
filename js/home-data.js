@@ -62,25 +62,37 @@ function storyCollections(){
 function storyVisitor(){
  try{let id=localStorage.getItem('gorod-chudes-story-visitor');if(!id){id=crypto.randomUUID?crypto.randomUUID():'visitor-'+Date.now()+'-'+Math.random().toString(36).slice(2);localStorage.setItem('gorod-chudes-story-visitor',id)}return id}catch{return 'visitor-'+Math.random().toString(36).slice(2)}
 }
-let storyLikes={};
+let storyLikes={},storyLikeCounts={},storyLikedByMe={};
 async function loadStoryLikes(){
  const ids=storyItems.map(s=>s.id).filter(Boolean);if(!ids.length)return;
- try{const cfg=window.GOROD_CONFIG,db=window.supabase?.createClient&&window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});if(!db)return;
- const {data,error}=await db.from('story_likes').select('story_id,visitor_id').in('story_id',ids);if(error)throw error;
- storyLikes={};(data||[]).forEach(row=>(storyLikes[row.story_id]||(storyLikes[row.story_id]=[])).push(row.visitor_id));updateStoryLikeUI();
+ try{
+  if(window.GOROD_API?.configured){
+   const params=new URLSearchParams({story_ids:ids.join(','),visitor_id:storyVisitor()});
+   const result=await window.GOROD_API.get('/api/likes?'+params.toString());
+   storyLikeCounts=result.counts||{};storyLikedByMe=Object.fromEntries((result.liked||[]).map(id=>[id,true]));updateStoryLikeUI();return;
+  }
+  const cfg=window.GOROD_CONFIG,db=window.supabase?.createClient&&window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});if(!db)return;
+  const {data,error}=await db.from('story_likes').select('story_id,visitor_id').in('story_id',ids);if(error)throw error;
+  storyLikes={};(data||[]).forEach(row=>(storyLikes[row.story_id]||(storyLikes[row.story_id]=[])).push(row.visitor_id));updateStoryLikeUI();
  }catch(e){console.warn('Лайки Stories недоступны:',e.message)}
 }
 function updateStoryLikeUI(){
  const s=storyItems[storyIndex],button=$('storyLikeButton'),count=$('storyLikeCount');if(!s||!button||!count)return;
- const likes=storyLikes[s.id]||[],liked=likes.includes(storyVisitor());
- button.classList.toggle('is-liked',liked);button.setAttribute('aria-pressed',String(liked));count.textContent=String(likes.length);
+ const likes=storyLikes[s.id]||[],liked=window.GOROD_API?.configured?!!storyLikedByMe[s.id]:likes.includes(storyVisitor());
+ button.classList.toggle('is-liked',liked);button.setAttribute('aria-pressed',String(liked));count.textContent=String(window.GOROD_API?.configured?(storyLikeCounts[s.id]||0):likes.length);
  const heart=button.querySelector('.story-heart-icon');if(heart)heart.classList.toggle('is-liked',liked);
 }
 async function toggleStoryLike(){
  const s=storyItems[storyIndex];if(!s)return;
- const cfg=window.GOROD_CONFIG,db=window.supabase?.createClient&&window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});if(!db)return;
- const visitor=storyVisitor(),likes=storyLikes[s.id]||[],liked=likes.includes(visitor),button=$('storyLikeButton');button.disabled=true;
+ const button=$('storyLikeButton');button.disabled=true;
  try{
+  if(window.GOROD_API?.configured){
+   const result=await window.GOROD_API.post('/api/likes',{story_id:s.id,visitor_id:storyVisitor()});
+   storyLikedByMe[s.id]=!!result.liked;storyLikeCounts[s.id]=Math.max(0,(storyLikeCounts[s.id]||0)+(result.liked?1:-1));updateStoryLikeUI();
+   if(result.liked){button.classList.remove('like-pop');void button.offsetWidth;button.classList.add('like-pop')}return;
+  }
+  const cfg=window.GOROD_CONFIG,db=window.supabase?.createClient&&window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});if(!db)return;
+  const visitor=storyVisitor(),likes=storyLikes[s.id]||[],liked=likes.includes(visitor);
   const result=liked?await db.from('story_likes').delete().eq('story_id',s.id).eq('visitor_id',visitor):await db.from('story_likes').insert({story_id:s.id,visitor_id:visitor});
   if(result.error)throw result.error;storyLikes[s.id]=liked?likes.filter(x=>x!==visitor):[...likes,visitor];updateStoryLikeUI();
   if(!liked){button.classList.remove('like-pop');void button.offsetWidth;button.classList.add('like-pop')}
@@ -171,7 +183,10 @@ $('storyViewerCard').addEventListener('pointerdown',e=>{
 });
 document.addEventListener('pointerup',()=>{if(!holdStart)return;$('storyViewer').classList.remove('story-holding');const v=$('storyViewerVideo');if(holdVideoPlaying&&!v.hidden)v.play().catch(()=>{});else if(v.hidden&&photoRemaining>0)startPhotoTimer(photoRemaining);holdStart=0;holdVideoPlaying=false});
 document.addEventListener('keydown',e=>{if($('storyViewer').hidden)return;if(e.key==='Escape')closeStory();if(e.key==='ArrowRight')moveStoryWithin(1);if(e.key==='ArrowLeft')moveStoryWithin(-1)});
-async function load(){let data=fallback;try{const cfg=window.GOROD_CONFIG;if(!cfg||!window.supabase?.createClient)throw new Error('Supabase не настроен');const db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});const {data:row,error}=await db.from('site_content').select('data').eq('id',1).maybeSingle();if(error)throw error;if(row?.data)data={...fallback,...row.data}}catch(e){console.warn('Не удалось загрузить данные сайта:',e)}render(data)}
+async function load(){let data=fallback;try{
+ if(window.GOROD_API?.configured){const remote=await window.GOROD_API.get('/api/content');if(remote&&typeof remote==='object')data={...fallback,...remote};}
+ else{const cfg=window.GOROD_CONFIG;if(!cfg||!window.supabase?.createClient)throw new Error('Источник данных не настроен');const db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});const {data:row,error}=await db.from('site_content').select('data').eq('id',1).maybeSingle();if(error)throw error;if(row?.data)data={...fallback,...row.data}}
+ }catch(e){console.warn('Не удалось загрузить данные сайта:',e)}render(data)}
 document.querySelectorAll('[data-team-campus]').forEach(button=>button.addEventListener('click',()=>{selectedTeamCampus=button.dataset.teamCampus;load()}));
 document.querySelectorAll('[data-committee-campus]').forEach(button=>button.addEventListener('click',()=>{selectedCommitteeCampus=button.dataset.committeeCampus;load()}));
 load();
