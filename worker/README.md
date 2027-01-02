@@ -16,7 +16,7 @@ Worker — серверная точка для чтения и изменени
 - `POST /api/ideas/push-subscription` — регистрация уведомления автору идеи; уведомления о новой идее и её одобрении отправляются Worker автоматически.
 - `POST /api/ideas`, `GET /api/ideas/approved`, `POST /api/ideas/push-subscription` — отправка идей, публичная лента и регистрация push автора.
 - `GET /api/admin/ideas`, `PATCH/DELETE /api/admin/ideas/:id` — модерация идей.
-- `POST /api/likes` — переключение лайка истории.
+- `GET/POST /api/likes` — загрузка и переключение лайков историй. В D1 сохраняется SHA-256-хеш анонимного visitor ID, а не исходный идентификатор.
 - `POST /api/analytics/visit`, `GET /api/admin/analytics` — посещаемость.
 
 Backend-контур интегрирован в CMS для контента, медиа, идей и аналитики. Push-уведомления вынесены в отдельную Supabase Edge Function `worker-push-bridge`: Worker подписывает каждый запрос HMAC-SHA256, функция проверяет подпись, срок действия и одноразовый nonce, а отправку выполняет с серверными VAPID-ключами. Функция уже развёрнута (версия 2). До установки общего секрета `PUSH_BRIDGE_SECRET` она намеренно отвечает 503. Worker ещё не развёрнут и не влияет на посетителей.
@@ -51,7 +51,7 @@ Backend-контур интегрирован в CMS для контента, м
 ## Развёртывание
 
 1. Создать D1 database с именем `gorod-chudes`.
-2. Выполнить `schema.sql` в D1.
+2. Выполнить `schema.sql` в D1, затем один раз выполнить `seed.sql` для переноса существующих идей, лайков и агрегированной истории посещений.
 3. Подставить database ID в `wrangler.toml`.
 4. Создать `PUSH_BRIDGE_SECRET` локально (PowerShell: `$secret = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)); Write-Output $secret`) и добавить одно и то же значение в Cloudflare Worker Secrets и Supabase → Edge Function Secrets. Само значение не отправлять в переписку и не добавлять в Git.
 5. Добавить остальные Worker secrets в Cloudflare Dashboard и проверить, что Supabase Edge Function видит `PUSH_BRIDGE_SECRET`.
