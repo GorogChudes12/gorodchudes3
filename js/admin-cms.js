@@ -80,13 +80,15 @@
     } else { notify('Сервер не настроен: изменения сохранены только в этом браузере.'); return false; }
     notify(message + ' Изменения опубликованы для всех посетителей.');
     lastSavedData = clone(data);
-    try {
-      if(window.GOROD_API?.configured) {
-        if(shouldNotifyAdmin) {
+    if(window.GOROD_API?.configured) {
+      if(shouldNotifyAdmin) {
+        try {
           const action=String(message||'изменил данные сайта').replace(/[.!]+$/,'').slice(0,120);
           await window.GOROD_API.post('/api/admin/notifications/change',{action,details:isNewStory?'Опубликована новая история':'Изменён контент сайта'});
-        }
-        if(shouldNotifySubscribers) {
+        } catch(error) { console.warn('Admin activity notification was not sent:',error.message); }
+      }
+      if(shouldNotifySubscribers) {
+        try {
           const isStory=isNewStory||/история опубликована/i.test(message);
           const response=await window.GOROD_API.post('/api/admin/notifications/broadcast',{
             title:isStory?'Новая история в «Городе ЧУДЕС»':'Обновление сайта «Город ЧУДЕС»',
@@ -96,11 +98,14 @@
           if(response?.history_item) {
             broadcastHistory=[response.history_item,...broadcastHistory].slice(0,100);
             data.broadcasts=broadcastHistory;
+            lastSavedData=clone(data);
             try{localStorage.setItem(KEY,JSON.stringify(data));}catch{}
             renderNotificationCenter();
           }
-        }
-      } else {
+        } catch(error) { console.warn('Visitor push notification was not sent:',error.message); }
+      }
+    } else {
+      try {
         const sessionResult = supabase ? await supabase.auth.getSession() : {data:{session:null}};
         if (sessionResult.data.session && shouldNotifyAdmin) {
           const action = String(message || 'изменил данные сайта').replace(/[.!]+$/,'').slice(0,120);
@@ -118,8 +123,8 @@
           }});
           if (pushError) console.warn('Visitor push notification was not sent:', pushError.message);
         }
-      }
-    } catch (pushError) { console.warn('Push notification setup is incomplete:', pushError); }
+      } catch (pushError) { console.warn('Push notification setup is incomplete:', pushError); }
+    }
     return true;
   }
   async function loadRemoteData() {
@@ -486,6 +491,7 @@
         const content=await window.GOROD_API.get('/api/admin/content');
         broadcastHistory=Array.isArray(content?.broadcasts)?content.broadcasts:[];
         data.broadcasts=broadcastHistory;
+        if(lastSavedData)lastSavedData.broadcasts=clone(broadcastHistory);
       } else {
         if(!supabase)return;
         const {data:row,error}=await supabase.from('site_content').select('broadcasts').eq('id',1).maybeSingle();
@@ -938,6 +944,7 @@
         if(response.history_item) {
           broadcastHistory=[response.history_item,...broadcastHistory].slice(0,100);
           data.broadcasts=broadcastHistory;
+          lastSavedData=clone(data);
           try{localStorage.setItem(KEY,JSON.stringify(data));}catch{}
           renderNotificationCenter();
         }
