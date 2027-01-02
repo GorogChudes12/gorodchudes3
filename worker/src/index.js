@@ -252,6 +252,7 @@ export default {
         const body = await request.json();
         const username = String(body.username || "").trim();
         await env.DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ?").bind(new Date(Date.now() - 86400000).toISOString()).run();
+        await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at < ?").bind(new Date().toISOString()).run();
         await env.DB.prepare("DELETE FROM auth_attempts WHERE attempted_at < ?").bind(new Date(Date.now() - 86400000).toISOString()).run();
         let admins = [];
         try { admins = JSON.parse(env.ADMIN_USERS_JSON || "[]"); } catch {}
