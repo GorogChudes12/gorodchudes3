@@ -63,7 +63,7 @@ Deploy them only after setting `WORKER_SHARED_SECRET` in Supabase. Existing prod
 
 Current published limits to design around:
 - Workers Free: 100,000 requests/day and 10 ms CPU/request.
-- D1 Free: 5 million rows read/day, 100,000 rows written/day, 500 MB per database and 5 GB total account storage.
+- D1 Free: 5 million rows read/day, 100,000 rows written/day, 5 GB total account storage (individual D1 database hard limit: 10 GB).
 - R2 free allowance: 10 GB-month Standard storage, 1 million Class A and 10 million Class B operations/month, with no internet egress charge.
 
 The 6 GB R2 cap leaves headroom for other R2 use in the same account. Free tiers are not unlimited; monitor account-wide usage. Workers/D1 limits can cause requests to fail, and R2 overages can be billable.
