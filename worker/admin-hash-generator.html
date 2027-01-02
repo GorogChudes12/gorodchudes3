@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Локальный генератор хешей администратора</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:32px 16px;background:#faf4f3;color:#292522;font:16px/1.5 system-ui,sans-serif}.wrap{max-width:620px;margin:auto;background:#fff;border:1px solid #e8dfd9;border-radius:22px;padding:26px;box-shadow:0 12px 40px #33251b0d}h1{font-size:25px;margin:0 0 8px}p{color:#6e625a}label{display:block;font-weight:600;margin:18px 0 6px}input{width:100%;padding:12px;border:1px solid #d8cec7;border-radius:12px;font:inherit}button{margin-top:20px;padding:12px 18px;border:0;border-radius:12px;background:#b99545;color:white;font:inherit;font-weight:700;cursor:pointer}textarea{width:100%;min-height:180px;margin-top:14px;padding:12px;border:1px solid #d8cec7;border-radius:12px;font:13px/1.5 ui-monospace,monospace}small{display:block;color:#766b63;margin-top:8px}.warning{padding:12px;border-radius:12px;background:#fff7e8;color:#77551a}
+</style>
+</head>
+<body><main class="wrap">
+<h1>Генератор хешей администраторов</h1>
+<p>Работает локально в браузере. Пароли не отправляются на сервер и не сохраняются в файле.</p>
+<p class="warning">Не публикуй результат и не отправляй пароли в чат. Скопируй JSON прямо в зашифрованный секрет Cloudflare Worker ADMIN_USERS_JSON.</p>
+<div id="fields"></div>
+<button id="generate" type="button">Создать защищённые хеши</button>
+<textarea id="output" readonly placeholder="Здесь появится JSON для Cloudflare Worker"></textarea>
+<small>PBKDF2-SHA-256 · 310 000 итераций · случайная соль для каждого администратора.</small>
+</main>
+<script>
+const admins=[{username:"DemyanTrish",fullName:"Тришкин Демьян"},{username:"glavaa",fullName:"Пинчук Влад"}];
+const fields=document.getElementById("fields");
+admins.forEach((a,i)=>{const box=document.createElement("section");box.innerHTML='<label>'+a.fullName+' ('+a.username+')</label><input id="pass'+i+'" type="password" autocomplete="new-password" placeholder="Новый пароль, минимум 12 символов"><input id="confirm'+i+'" type="password" autocomplete="new-password" placeholder="Повтори пароль" style="margin-top:8px">';fields.append(box)});
+function b64(bytes){let s="";bytes.forEach(b=>s+=String.fromCharCode(b));return btoa(s)}
+async function hash(password,salt){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);return new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},key,256))}
+document.getElementById("generate").onclick=async()=>{const out=[];for(let i=0;i<admins.length;i++){const p=document.getElementById("pass"+i).value,c=document.getElementById("confirm"+i).value;if(p.length<12||p!==c){alert("Пароли должны совпадать и содержать не менее 12 символов.");return}const salt=crypto.getRandomValues(new Uint8Array(16));out.push({...admins[i],salt:b64(salt),hash:b64(await hash(p,salt)),iterations:310000})}document.getElementById("output").value=JSON.stringify(out);document.querySelectorAll('input[type=password]').forEach(x=>x.value="")};
+</script></body></html>
