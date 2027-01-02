@@ -37,7 +37,7 @@
       try { return (await request('/api/auth/me')).user || null; }
       catch { setToken(''); return null; }
     },
-    logout() { setToken(''); },
+    async logout() { try { if (getToken()) await request('/api/auth/logout', { method: 'POST' }); } catch {} finally { setToken(''); } },
     getContent() { return request('/api/content'); },
     saveContent(data) { return request('/api/admin/content', { method: 'PUT', body: JSON.stringify(data) }); },
     async uploadMedia(file) {
