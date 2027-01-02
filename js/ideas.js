@@ -11,7 +11,7 @@
     return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('ru-RU', {day:'numeric',month:'long',year:'numeric'});
   };
   let client = null;
-  if (window.supabase && config?.supabaseUrl && config?.supabasePublishableKey) {
+  if (!window.GOROD_API?.configured && window.supabase && config?.supabaseUrl && config?.supabasePublishableKey) {
     client = window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey, {auth:{persistSession:false}});
   }
   const decodeKey = value => {
