@@ -146,11 +146,11 @@ async function callSupabaseFunction(name, body, env) {
   if (!response.ok) throw new Error("Push function " + name + " returned " + response.status + ": " + (data.error || raw.slice(0, 250)));
   return data;
 }
-async function readManifest(env) {
+async function readManifest(env, uncached = false) {
   const branch = encodeURIComponent(env.GITHUB_BRANCH || "main");
   const path = encodeURIComponent(env.GITHUB_MANIFEST_PATH || "data/site-content.json").replace(/%2F/g, "/");
   const url = "https://raw.githubusercontent.com/" + env.GITHUB_OWNER + "/" + env.GITHUB_REPO + "/" + branch + "/" + path;
-  const response = await fetch(url, { cf: { cacheTtl: 30, cacheEverything: true } });
+  const response = await fetch(url, { cf: { cacheTtl: uncached ? 0 : 5, cacheEverything: true } });
   if (response.status === 404) return { members: [], committees: [], projects: [], gallery: [], albums: [], stories: [], settings: {} };
   if (!response.ok) throw new Error("Не удалось загрузить публичные данные сайта: HTTP " + response.status);
   return response.json();
@@ -172,7 +172,7 @@ async function writeManifest(data, env, admin) {
   return result.commit?.sha || null;
 }
 async function mediaIsReferenced(key, env) {
-  const manifest = await readManifest(env);
+  const manifest = await readManifest(env, true);
   return JSON.stringify(manifest).includes("/media/" + key);
 }
 async function handleMedia(request, env, key) {
@@ -215,7 +215,7 @@ export default {
       }
       if (request.method === "GET" && path === "/api/content") {
         const data = await readManifest(env);
-        return withCors(json(data, 200, { "cache-control": "public, max-age=30, stale-while-revalidate=60" }), request, env);
+        return withCors(json(data, 200, { "cache-control": "public, max-age=5, stale-while-revalidate=5" }), request, env);
       }
       if (request.method === "GET" && path.startsWith("/media/")) {
         return withCors(await handleMedia(request, env, decodeURIComponent(path.slice(7))), request, env);
@@ -273,7 +273,7 @@ export default {
       }
 
       if (request.method === "GET" && path === "/api/admin/content") {
-        return withCors(json(await readManifest(env)), request, env);
+        return withCors(json(await readManifest(env, true)), request, env);
       }
       if (request.method === "PUT" && path === "/api/admin/content") {
         const data = await request.json();
@@ -286,7 +286,7 @@ export default {
         return withCors(json({ ok: true, commit }), request, env);
       }
       if (request.method === "POST" && path === "/api/admin/migrate-media") {
-        const manifest = await readManifest(env);
+        const manifest = await readManifest(env, true);
         const sourceHost = "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/";
         const found = new Set();
         const scan = value => {
