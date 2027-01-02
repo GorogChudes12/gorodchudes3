@@ -18,7 +18,7 @@
 <small>PBKDF2-SHA-256 · 310 000 итераций · случайная соль для каждого администратора.</small>
 </main>
 <script>
-const admins=[{username:"DemyanTrish",fullName:"Тришкин Демьян"},{username:"glavaa",fullName:"Пинчук Влад"}];
+const admins=[{username:"DemyanTrish",fullName:"Тришкин Демьян",supabaseUserId:"a527814b-faae-455f-862d-342b4e198fee"},{username:"glavaa",fullName:"Пинчук Влад",supabaseUserId:"140fa081-9470-4035-bff7-ab1872149b24"}];
 const fields=document.getElementById("fields");
 admins.forEach((a,i)=>{const box=document.createElement("section");box.innerHTML='<label>'+a.fullName+' ('+a.username+')</label><input id="pass'+i+'" type="password" autocomplete="new-password" placeholder="Новый пароль, минимум 12 символов"><input id="confirm'+i+'" type="password" autocomplete="new-password" placeholder="Повтори пароль" style="margin-top:8px">';fields.append(box)});
 function b64(bytes){let s="";bytes.forEach(b=>s+=String.fromCharCode(b));return btoa(s)}
