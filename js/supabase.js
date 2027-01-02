@@ -6,7 +6,8 @@
     console.error('Supabase SDK не загрузился. Проверьте подключение к интернету.');
     return;
   }
+  const workerMode = !!window.GOROD_CONFIG?.apiBaseUrl;
   window.gorodSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    auth: { persistSession: !workerMode, autoRefreshToken: !workerMode, detectSessionInUrl: !workerMode }
   });
 })();
