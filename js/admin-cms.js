@@ -41,6 +41,7 @@
   }
   async function save(message='Изменения сохранены.') {
     const previousData = clone(lastSavedData);
+    const shouldNotifyAdmin = JSON.stringify(previousData) !== JSON.stringify(data);
     const shouldNotifySubscribers = hasNonDeletionChanges(previousData, data);
     const previousStories = Array.isArray(previousData.stories) ? previousData.stories : [];
     const currentStories = Array.isArray(data.stories) ? data.stories : [];
@@ -67,12 +68,14 @@
     lastSavedData = clone(data);
     try {
       const sessionResult = await supabase.auth.getSession();
-      if (sessionResult.data.session && shouldNotifySubscribers) {
+      if (sessionResult.data.session && shouldNotifyAdmin) {
         const action = String(message || 'изменил данные сайта').replace(/[.!]+$/,'').slice(0,120);
         const { error: adminPushError } = await supabase.functions.invoke('notify-admin-change', {
-          body: { action, details: isNewStory ? 'Опубликована новая история' : 'Обновлён контент сайта' }
+          body: { action, details: isNewStory ? 'Опубликована новая история' : 'Изменён контент сайта' }
         });
         if (adminPushError) console.warn('Admin activity notification was not sent:', adminPushError.message);
+      }
+      if (sessionResult.data.session && shouldNotifySubscribers) {
         const isStory = isNewStory || /история опубликована/i.test(message);
         const { error: pushError } = await supabase.functions.invoke('send-notifications', { body: {
           title: isStory ? 'Новая история в «Городе ЧУДЕС»' : 'Обновление сайта «Город ЧУДЕС»',
