@@ -128,6 +128,34 @@ async function uploadFile(request, env) {
   await githubRequest(env, path, { method:"PUT", headers:{"content-type":"application/json"}, body:JSON.stringify({message:"Upload site media via admin",content,branch:env.GITHUB_BRANCH}) });
   return json({ url:"https://" + env.GITHUB_OWNER + ".github.io/" + env.GITHUB_REPO + "/" + path, path });
 }
+async function deleteUploadedFile(env, path) {
+  const clean = String(path || "");
+  if (!/^uploads\/[a-zA-Z0-9._/-]+$/.test(clean) || clean.includes("..") || clean.startsWith("/") || clean.endsWith("/")) {
+    return fail("Недопустимый путь к файлу.");
+  }
+  const content = await readContent(env);
+  const targetUrl = "https://" + env.GITHUB_OWNER + ".github.io/" + env.GITHUB_REPO + "/" + clean;
+  const references = [];
+  const walk = (value, at = "$") => {
+    if (typeof value === "string") {
+      const normalized = value.split("?")[0].split("#")[0];
+      if (normalized === targetUrl || normalized.endsWith("/" + clean)) references.push(at);
+    } else if (Array.isArray(value)) {
+      value.forEach((item, index) => walk(item, at + "[" + index + "]"));
+    } else if (value && typeof value === "object") {
+      for (const [key, item] of Object.entries(value)) walk(item, at + "." + key);
+    }
+  };
+  walk(content);
+  if (references.length) return fail("Файл ещё используется опубликованным материалом и не может быть удалён.",409);
+  const item = await githubRequest(env, clean);
+  await githubRequest(env, clean, {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ message: "Delete unused site media via admin", sha: item.sha, branch: env.GITHUB_BRANCH })
+  });
+  return json({ ok: true, path: clean });
+}
 async function handle(request, env) {
   const url = new URL(request.url), path = url.pathname;
   if (path.startsWith("/api/admin/") && request.method !== "GET" && !allowedOrigin(request,env)) {
@@ -208,6 +236,11 @@ async function handle(request, env) {
     if ("committees" in data) delete data.committees;
     try { await writeContent(env,data); return json({ok:true}); }
     catch(e) { return fail("Не удалось опубликовать данные: "+e.message,502); }
+  }
+  if (path === "/api/admin/delete-upload" && request.method === "POST") {
+    const body = await request.json().catch(() => null);
+    try { return await deleteUploadedFile(env, body?.path); }
+    catch(e) { return fail("Удаление не удалось: " + e.message, 502); }
   }
   if (path === "/api/admin/upload" && request.method === "POST") {
     try { return await uploadFile(request,env); } catch(e) { return fail("Загрузка не удалась: "+e.message,502); }
