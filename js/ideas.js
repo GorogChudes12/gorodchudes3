@@ -74,7 +74,7 @@
       const wantsPush = data.get('notify_on_approval') === 'on';
       // Request permission immediately during the submit gesture, before network work.
       let permissionPromise = null;
-      if (wantsPush && 'Notification' in window && Notification.permission === 'default') {
+      if (wantsPush && !window.GOROD_API?.configured && 'Notification' in window && Notification.permission === 'default') {
         permissionPromise = Notification.requestPermission();
       }
       const payload = {
@@ -94,8 +94,8 @@
           ? await window.GOROD_API.post('/api/ideas', payload)
           : (await client.functions.invoke('submit-idea', {body:payload})).data;
         if (!createdIdea?.idea_id) throw new Error('Idea id was not returned.');
-        // Push stays on Supabase during migration; idea storage itself is handled by Worker.
-        if (client) {
+        // Worker-stored ideas cannot be passed to legacy Supabase push functions.
+        if (client && !window.GOROD_API?.configured) {
           try {
             const {error:adminPushError}=await client.functions.invoke('send-idea-notification',{body:{idea_id:createdIdea.idea_id}});
             if (adminPushError) console.warn('Administrator notification was not sent:',adminPushError.message);
@@ -107,7 +107,7 @@
         if (wantsPush) {
           try {
             const permission = permissionPromise ? await permissionPromise : (('Notification' in window) ? Notification.permission : 'unsupported');
-            if (permission === 'granted' && client) pushReady = await registerAuthorPush(createdIdea.idea_id);
+            if (permission === 'granted' && client && !window.GOROD_API?.configured) pushReady = await registerAuthorPush(createdIdea.idea_id);
           } catch (pushError) {
             console.warn('Could not register idea approval notification:', pushError);
           }
@@ -115,9 +115,11 @@
         form.reset();
         notice.textContent = pushReady
           ? 'Готово! Идея отправлена на проверку. Если её одобрят, мы пришлём уведомление на это устройство.'
-          : wantsPush
-            ? 'Идея отправлена на проверку. Уведомления не подключились, но результат можно будет увидеть в ленте.'
-            : 'Готово! Идея отправлена на проверку команде. Если её одобрят, она появится в ленте.';
+          : wantsPush && window.GOROD_API?.configured
+            ? 'Идея отправлена на проверку. Push-уведомления будут подключены после переноса службы уведомлений.'
+            : wantsPush
+              ? 'Идея отправлена на проверку. Уведомления не подключились, но результат можно будет увидеть в ленте.'
+              : 'Готово! Идея отправлена на проверку команде. Если её одобрят, она появится в ленте.';
         notice.classList.add('success');
       } catch (error) {
         console.error('Idea submission failed:', error);
