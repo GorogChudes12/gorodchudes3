@@ -55,7 +55,7 @@
     updateIdea(id, status) { return request('/api/admin/ideas/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ status }) }); },
     deleteIdea(id) { return request('/api/admin/ideas/' + encodeURIComponent(id), { method: 'DELETE' }); },
     getBroadcasts() { return request('/api/admin/broadcasts'); },
-    saveBroadcast(payload) { return request('/api/admin/broadcasts', { method: 'POST', body: JSON.stringify(payload) }); },
+    sendBroadcast(payload) { return request('/api/admin/broadcasts', { method: 'POST', body: JSON.stringify(payload) }); },
     getLikes(ids, visitorId) { return request('/api/likes?ids=' + encodeURIComponent(ids.join(',')) + '&visitor_id=' + encodeURIComponent(visitorId || '')); },
     toggleLike(storyId, visitorId) { return request('/api/likes', { method: 'POST', body: JSON.stringify({ story_id: storyId, visitor_id: visitorId }) }); },
     recordVisit(visitorId, pagePath) { return request('/api/visits', { method: 'POST', body: JSON.stringify({ visitor_id: visitorId, page_path: pagePath }) }); },
