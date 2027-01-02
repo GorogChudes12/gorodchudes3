@@ -191,7 +191,30 @@ export default {
         return withCors(json({ token, user: { username: admin.username, fullName: admin.fullName } }), request, env);
       }
       const admin = await requireAdmin(request, env);
+      if (request.method === "GET" && path === "/api/auth/me") {
+        return withCors(admin ? json({ user: admin }) : json({ error: "Требуется вход" }, 401), request, env);
+      }
       if (path.startsWith("/api/admin/") && !admin) return withCors(json({ error: "Требуется вход администратора" }, 401), request, env);
+
+      if (request.method === "GET" && path === "/api/ideas/approved") {
+        const result = await env.DB.prepare("SELECT id, name, school_class, category, message, created_at FROM ideas WHERE status = 'approved' ORDER BY created_at DESC LIMIT 60").all();
+        return withCors(json(result.results || []), request, env);
+      }
+      if (request.method === "GET" && path === "/api/admin/broadcasts") {
+        const result = await env.DB.prepare("SELECT id, title, message, url, created_at, created_by FROM broadcasts ORDER BY created_at DESC LIMIT 100").all();
+        return withCors(json(result.results || []), request, env);
+      }
+      if (request.method === "POST" && path === "/api/admin/broadcasts") {
+        const body = await request.json();
+        const title = String(body.title || "").trim().slice(0, 80);
+        const message = String(body.message || "").trim().slice(0, 180);
+        const target = String(body.url || "./").slice(0, 500);
+        if (!title || !message) return withCors(json({ error: "Заполните заголовок и текст" }, 400), request, env);
+        const broadcastId = id(), createdAt = new Date().toISOString();
+        await env.DB.prepare("INSERT INTO broadcasts (id, title, message, url, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(broadcastId, title, message, target, createdAt, admin.username).run();
+        return withCors(json({ ok: true, id: broadcastId, created_at: createdAt }), request, env);
+      }
 
       if (request.method === "GET" && path === "/api/admin/content") {
         return withCors(json(await readManifest(env)), request, env);
