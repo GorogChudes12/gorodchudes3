@@ -396,7 +396,7 @@ export default {
         const statements = [];
         for (const idea of (legacyIdeas || [])) {
           const created = idea.created_at || new Date().toISOString();
-          statements.push(env.DB.prepare("undefined")
+          statements.push(env.DB.prepare("INSERT OR IGNORE INTO ideas (id, name, school_class, category, message, status, author_notification_sent_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(String(idea.id), idea.name || "Ученик", idea.school_class || "", idea.category === "website" ? "website" : "school", idea.message || "", ["pending","approved","rejected"].includes(idea.status) ? idea.status : "pending", idea.author_notification_sent_at || null, created, created));
         }
         for (const like of (legacyLikes || [])) {
