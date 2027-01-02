@@ -109,7 +109,8 @@ async function githubRequest(path, env, options = {}) {
 }
 async function supabaseRest(path, env, options = {}) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw new Error("Worker secrets SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not configured");
-  const response = await fetch(env.SUPABASE_URL.replace(/\\/+$/, "") + path, {
+  const supabaseBase = env.SUPABASE_URL.endsWith("/") ? env.SUPABASE_URL.slice(0, -1) : env.SUPABASE_URL;
+  const response = await fetch(supabaseBase + path, {
     ...options,
     headers: {
       "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
@@ -128,7 +129,8 @@ async function callSupabaseFunction(name, body, env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.SUPABASE_WORKER_SECRET) {
     throw new Error("Worker push integration secrets are not configured");
   }
-  const response = await fetch(env.SUPABASE_URL.replace(/\\/+$/, "") + "/functions/v1/" + name, {
+  const supabaseBase = env.SUPABASE_URL.endsWith("/") ? env.SUPABASE_URL.slice(0, -1) : env.SUPABASE_URL;
+  const response = await fetch(supabaseBase + "/functions/v1/" + name, {
     method: "POST",
     headers: {
       "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
