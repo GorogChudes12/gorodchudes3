@@ -457,7 +457,7 @@ async function handle(request, env) {
   if (path === "/api/admin/analytics" && request.method === "GET") {
     const since=Math.floor(Date.now()/1000)-30*86400;
     const sinceDay=new Date(since*1000).toISOString().slice(0,10);
-    const [total,recent,sessions,daily,pages,legacyTotal,legacyRecent,legacySessions,legacyDaily,legacyPages]=await Promise.all([
+    const [total,recent,sessions,daily,pages,legacyTotal,legacyRecent,legacyDaily,legacyPages]=await Promise.all([
       env.DB.prepare("SELECT COUNT(*) AS count FROM site_visits").first(),
       env.DB.prepare("SELECT COUNT(*) AS count FROM site_visits WHERE visited_at>=?").bind(since).first(),
       env.DB.prepare("SELECT COUNT(DISTINCT visitor_id) AS count FROM (SELECT visitor_id FROM site_visits WHERE visited_at>=? UNION SELECT visitor_hash AS visitor_id FROM legacy_site_visit_sessions WHERE last_seen_at>=?)").bind(since,since).first(),
@@ -465,7 +465,6 @@ async function handle(request, env) {
       env.DB.prepare("SELECT page_path,COUNT(*) AS count FROM site_visits WHERE visited_at>=? GROUP BY page_path ORDER BY count DESC LIMIT 20").bind(since).all(),
       env.DB.prepare("SELECT COALESCE(SUM(views),0) AS count FROM legacy_site_visit_summary WHERE page_path='__all__'").first(),
       env.DB.prepare("SELECT COALESCE(SUM(views),0) AS count FROM legacy_site_visit_summary WHERE page_path='__all__' AND day>=?").bind(sinceDay).first(),
-      env.DB.prepare("SELECT COUNT(*) AS count FROM legacy_site_visit_sessions WHERE last_seen_at>=?").bind(since).first(),
       env.DB.prepare("SELECT day,views AS count FROM legacy_site_visit_summary WHERE page_path='__all__' AND day>=? ORDER BY day DESC LIMIT 30").bind(sinceDay).all(),
       env.DB.prepare("SELECT page_path,SUM(views) AS count FROM legacy_site_visit_summary WHERE page_path<>'__all__' AND day>=? GROUP BY page_path ORDER BY count DESC LIMIT 20").bind(sinceDay).all()
     ]);
