@@ -65,6 +65,7 @@
     registerIdeaPush(id, subscription) { return request('/api/ideas/' + encodeURIComponent(id) + '/push', { method: 'POST', body: JSON.stringify({ subscription }) }); },
     updateIdea(id, status) { return request('/api/admin/ideas/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ status }) }); },
     deleteIdea(id) { return request('/api/admin/ideas/' + encodeURIComponent(id), { method: 'DELETE' }); },
+    registerAdminPush(subscription) { return request('/api/admin/push-subscription', { method: 'POST', body: JSON.stringify({ subscription }) }); },
     getBroadcasts() { return request('/api/admin/broadcasts'); },
     sendBroadcast(payload) { return request('/api/admin/broadcasts', { method: 'POST', body: JSON.stringify(payload) }); },
     getLikes(ids, visitorId) { return request('/api/likes?ids=' + encodeURIComponent(ids.join(',')) + '&visitor_id=' + encodeURIComponent(visitorId || '')); },
