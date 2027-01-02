@@ -88,3 +88,12 @@ CREATE TABLE IF NOT EXISTS idea_rate_limits (
   submitted_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_idea_rate_limits_ip_time ON idea_rate_limits(ip_address, submitted_at DESC);
+
+CREATE TABLE IF NOT EXISTS auth_challenges (
+  nonce TEXT PRIMARY KEY,
+  username TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_auth_challenges_expiry ON auth_challenges(expires_at);
