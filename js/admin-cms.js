@@ -362,7 +362,7 @@
   if(ideaForm)ideaForm.addEventListener('submit',async e=>{
     e.preventDefault();
     const notice=$('ideaFormNotice'),button=ideaForm.querySelector('button[type="submit"]');
-    if(!supabase){
+    if(!supabase&&!api?.configured){
       if(notice)notice.textContent='Отправка временно недоступна. Попробуй немного позже.';
       return;
     }
@@ -384,13 +384,15 @@
     if(button)button.disabled=true;
     if(notice)notice.textContent='Отправляем…';
     try{
-      const {data:createdIdea,error}=await supabase.from('idea_submissions').insert(payload).select('id').single();
-      if(error)throw error;
-      try{
-        const {error:notifyError}=await supabase.functions.invoke('send-idea-notification',{body:{idea_id:createdIdea?.id}});
-        if(notifyError)console.warn('Уведомление администраторам об идее не отправлено:',notifyError.message);
-      }catch(notifyError){
-        console.warn('Не удалось вызвать уведомление об идее:',notifyError);
+      if(api?.configured){
+        await api.submitIdea(payload);
+      }else{
+        const {data:createdIdea,error}=await supabase.from('idea_submissions').insert(payload).select('id').single();
+        if(error)throw error;
+        try{
+          const {error:notifyError}=await supabase.functions.invoke('send-idea-notification',{body:{idea_id:createdIdea?.id}});
+          if(notifyError)console.warn('Уведомление администраторам об идее не отправлено:',notifyError.message);
+        }catch(notifyError){console.warn('Не удалось вызвать уведомление об идее:',notifyError);}
       }
       ideaForm.reset();
       if(notice)notice.textContent='Спасибо! Идея отправлена администраторам на рассмотрение.';
