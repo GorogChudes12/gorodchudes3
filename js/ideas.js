@@ -29,19 +29,28 @@
         applicationServerKey: decodeKey(VAPID_PUBLIC_KEY)
       });
     }
-    const {error} = await client.functions.invoke('register-idea-push', {
-      body: {idea_id: ideaId, subscription: subscription.toJSON()}
-    });
-    if (error) throw error;
+    if (window.gorodApi?.configured) await window.gorodApi.registerIdeaPush(ideaId, subscription.toJSON());
+    else {
+      const {error} = await client.functions.invoke('register-idea-push', {
+        body: {idea_id: ideaId, subscription: subscription.toJSON()}
+      });
+      if (error) throw error;
+    }
     return true;
   }
   async function loadApprovedIdeas() {
     if (!feed) return;
-    if (!client) { feed.innerHTML = '<p class="ideas-feed-empty">Лента временно недоступна. Попробуй обновить страницу позже.</p>'; return; }
-    const {data, error} = await client.from('idea_submissions')
-      .select('id,name,school_class,category,message,created_at')
-      .eq('status','approved').order('created_at',{ascending:false}).limit(60);
-    if (error) {
+    let data=[];
+    try {
+      if (window.gorodApi?.configured) data = await window.gorodApi.getApprovedIdeas();
+      else {
+        if (!client) throw new Error('Сервис идей не подключён.');
+        const result = await client.from('idea_submissions').select('id,name,school_class,category,message,created_at')
+          .eq('status','approved').order('created_at',{ascending:false}).limit(60);
+        if (result.error) throw result.error;
+        data = result.data || [];
+      }
+    } catch (error) {
       console.error('Could not load approved ideas:', error);
       feed.innerHTML = '<p class="ideas-feed-empty">Не удалось загрузить идеи. Попробуй позже.</p>';
       return;
@@ -59,7 +68,7 @@
   if (form && notice) {
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!client) {
+      if (!client && !window.gorodApi?.configured) {
         notice.textContent = 'Форма пока не подключена. Попробуй позже.';
         notice.classList.add('error');
         return;
@@ -85,16 +94,19 @@
       notice.textContent = 'Отправляем идею…';
       notice.classList.remove('error','success');
       try {
-        const {data:createdIdea, error} = await client.functions.invoke('submit-idea', {body:payload});
-        if (error) throw error;
-        if (!createdIdea?.idea_id) throw new Error('Idea id was not returned.');
-        // Keep the existing administrator notification flow intact.
-        try {
-          const {error:adminPushError}=await client.functions.invoke('send-idea-notification',{body:{idea_id:createdIdea.idea_id}});
-          if (adminPushError) console.warn('Administrator notification was not sent:',adminPushError.message);
-        } catch (adminPushError) {
-          console.warn('Administrator notification failed:',adminPushError);
+        let createdIdea;
+        if (window.gorodApi?.configured) {
+          createdIdea = await window.gorodApi.submitIdea(payload);
+        } else {
+          const result = await client.functions.invoke('submit-idea', {body:payload});
+          if (result.error) throw result.error;
+          createdIdea = result.data;
+          try {
+            const {error:adminPushError}=await client.functions.invoke('send-idea-notification',{body:{idea_id:createdIdea.idea_id}});
+            if (adminPushError) console.warn('Administrator notification was not sent:',adminPushError.message);
+          } catch (adminPushError) { console.warn('Administrator notification failed:',adminPushError); }
         }
+        if (!createdIdea?.idea_id) throw new Error('Idea id was not returned.');
         let pushReady = false;
         if (wantsPush) {
           try {
