@@ -12,6 +12,7 @@
       gallery: Array.isArray(saved?.gallery) ? saved.gallery : [],
       albums: Array.isArray(saved?.albums) ? saved.albums : [],
       stories: Array.isArray(saved?.stories) ? saved.stories : [],
+      broadcasts: Array.isArray(saved?.broadcasts) ? saved.broadcasts : [],
       settings: {...clone(defaults.settings), ...(saved?.settings || {})}
     };
   }
@@ -80,22 +81,43 @@
     notify(message + ' Изменения опубликованы для всех посетителей.');
     lastSavedData = clone(data);
     try {
-      const sessionResult = supabase ? await supabase.auth.getSession() : {data:{session:null}};
-      if (sessionResult.data.session && shouldNotifyAdmin) {
-        const action = String(message || 'изменил данные сайта').replace(/[.!]+$/,'').slice(0,120);
-        const { error: adminPushError } = await supabase.functions.invoke('notify-admin-change', {
-          body: { action, details: isNewStory ? 'Опубликована новая история' : 'Изменён контент сайта' }
-        });
-        if (adminPushError) console.warn('Admin activity notification was not sent:', adminPushError.message);
-      }
-      if (sessionResult.data.session && shouldNotifySubscribers) {
-        const isStory = isNewStory || /история опубликована/i.test(message);
-        const { error: pushError } = await supabase.functions.invoke('send-notifications', { body: {
-          title: isStory ? 'Новая история в «Городе ЧУДЕС»' : 'Обновление сайта «Город ЧУДЕС»',
-          message: isStory ? 'Загляни посмотреть новую историю!' : 'На сайте появились новости и обновления.',
-          url: isStory ? './#stories' : './'
-        }});
-        if (pushError) console.warn('Visitor push notification was not sent:', pushError.message);
+      if(window.GOROD_API?.configured) {
+        if(shouldNotifyAdmin) {
+          const action=String(message||'изменил данные сайта').replace(/[.!]+$/,'').slice(0,120);
+          await window.GOROD_API.post('/api/admin/notifications/change',{action,details:isNewStory?'Опубликована новая история':'Изменён контент сайта'});
+        }
+        if(shouldNotifySubscribers) {
+          const isStory=isNewStory||/история опубликована/i.test(message);
+          const response=await window.GOROD_API.post('/api/admin/notifications/broadcast',{
+            title:isStory?'Новая история в «Городе ЧУДЕС»':'Обновление сайта «Город ЧУДЕС»',
+            message:isStory?'Загляни посмотреть новую историю!':'На сайте появились новости и обновления.',
+            url:isStory?'./#stories':'./'
+          });
+          if(response?.history_item) {
+            broadcastHistory=[response.history_item,...broadcastHistory].slice(0,100);
+            data.broadcasts=broadcastHistory;
+            try{localStorage.setItem(KEY,JSON.stringify(data));}catch{}
+            renderNotificationCenter();
+          }
+        }
+      } else {
+        const sessionResult = supabase ? await supabase.auth.getSession() : {data:{session:null}};
+        if (sessionResult.data.session && shouldNotifyAdmin) {
+          const action = String(message || 'изменил данные сайта').replace(/[.!]+$/,'').slice(0,120);
+          const { error: adminPushError } = await supabase.functions.invoke('notify-admin-change', {
+            body: { action, details: isNewStory ? 'Опубликована новая история' : 'Изменён контент сайта' }
+          });
+          if (adminPushError) console.warn('Admin activity notification was not sent:', adminPushError.message);
+        }
+        if (sessionResult.data.session && shouldNotifySubscribers) {
+          const isStory = isNewStory || /история опубликована/i.test(message);
+          const { error: pushError } = await supabase.functions.invoke('send-notifications', { body: {
+            title: isStory ? 'Новая история в «Городе ЧУДЕС»' : 'Обновление сайта «Город ЧУДЕС»',
+            message: isStory ? 'Загляни посмотреть новую историю!' : 'На сайте появились новости и обновления.',
+            url: isStory ? './#stories' : './'
+          }});
+          if (pushError) console.warn('Visitor push notification was not sent:', pushError.message);
+        }
       }
     } catch (pushError) { console.warn('Push notification setup is incomplete:', pushError); }
     return true;
@@ -459,11 +481,17 @@
   }
   let broadcastHistory=[];
   async function loadBroadcastHistory(){
-    if(!supabase)return;
     try{
-      const {data:row,error}=await supabase.from('site_content').select('broadcasts').eq('id',1).maybeSingle();
-      if(error)throw error;
-      broadcastHistory=Array.isArray(row?.broadcasts)?row.broadcasts:[];
+      if(window.GOROD_API?.configured) {
+        const content=await window.GOROD_API.get('/api/admin/content');
+        broadcastHistory=Array.isArray(content?.broadcasts)?content.broadcasts:[];
+        data.broadcasts=broadcastHistory;
+      } else {
+        if(!supabase)return;
+        const {data:row,error}=await supabase.from('site_content').select('broadcasts').eq('id',1).maybeSingle();
+        if(error)throw error;
+        broadcastHistory=Array.isArray(row?.broadcasts)?row.broadcasts:[];
+      }
       initializeNotificationBaseline();
       renderNotificationCenter();
     }catch(error){
@@ -851,7 +879,7 @@
       enableAdminIdeaPush.disabled=true;
       if(status)status.textContent='Подключаем уведомления…';
       try{
-        if(!supabase||!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window))throw new Error('Браузер не поддерживает push-уведомления.');
+        if((!supabase&&!window.GOROD_API?.configured)||!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window))throw new Error('Браузер не поддерживает push-уведомления.');
         const permission=await Notification.requestPermission();
         if(permission!=='granted')throw new Error('Разрешение на уведомления не предоставлено.');
         const publicKey='BJUkZ3qO_GhUMalfWw8D8FQ5yL9APtk_QaVrE0d3iDWuLRXNxTqV3RFx-VCrYIJY__YIJYwU4f0fOCNMoYh55i0';
@@ -862,8 +890,11 @@
         let subscription=await registration.pushManager.getSubscription();
         if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});
         const json=subscription.toJSON();
-        const {error}=await supabase.rpc('register_admin_push_subscription',{p_endpoint:json.endpoint,p_p256dh:json.keys.p256dh,p_auth:json.keys.auth});
-        if(error)throw error;
+        if(window.GOROD_API?.configured)await window.GOROD_API.post('/api/admin/push-subscription',{subscription:json});
+        else {
+          const {error}=await supabase.rpc('register_admin_push_subscription',{p_endpoint:json.endpoint,p_p256dh:json.keys.p256dh,p_auth:json.keys.auth});
+          if(error)throw error;
+        }
         if(status)status.textContent='Готово! Это устройство будет получать уведомления о новых идеях.';
         enableAdminIdeaPush.textContent='Уведомления администратора включены';
       }catch(error){
@@ -887,18 +918,29 @@
         targetUrl=parsed.href;
       }catch{if(result)result.textContent='Укажите корректную ссылку, начинающуюся с https:// или относительный адрес.';return;}
       if(!confirm('Отправить это уведомление всем подписчикам?\\n\\n'+title+'\\n'+message))return;
-      if(!supabase){if(result)result.textContent='Supabase не подключён.';return;}
+      if(!supabase&&!window.GOROD_API?.configured){if(result)result.textContent='Сервис уведомлений не подключён.';return;}
       button.disabled=true;
       button.textContent='Отправляем…';
       if(result)result.textContent='Выполняется рассылка…';
       try{
-        const {data:response,error}=await supabase.functions.invoke('send-notifications',{body:{title,message,url:targetUrl}});
-        if(error)throw error;
+        let response;
+        if(window.GOROD_API?.configured)response=await window.GOROD_API.post('/api/admin/notifications/broadcast',{title,message,url:targetUrl});
+        else {
+          const {data,error}=await supabase.functions.invoke('send-notifications',{body:{title,message,url:targetUrl}});
+          if(error)throw error;
+          response=data;
+        }
         if(!response||typeof response.sent!=='number')throw new Error(response?.error||response?.message||'Сервер вернул неожиданный ответ.');
         const summary='Успешно отправлено: '+response.sent+'. Ошибок: '+(response.failed||0)+'. Удалено недействительных подписок: '+(response.removed||0)+'.';
         if(result)result.textContent=response.sent===0&&!response.failed?'Подписчиков пока нет. '+summary:summary;
         notify(response.sent>0?'Рассылка завершена. '+summary:'Рассылка обработана. '+summary);
         if(response.failed>0)console.warn('Some push notifications failed:',response);
+        if(response.history_item) {
+          broadcastHistory=[response.history_item,...broadcastHistory].slice(0,100);
+          data.broadcasts=broadcastHistory;
+          try{localStorage.setItem(KEY,JSON.stringify(data));}catch{}
+          renderNotificationCenter();
+        }
       }catch(error){
         console.error('Manual push broadcast failed:',error);
         if(result)result.textContent='Не удалось отправить уведомление: '+(error.message||'ошибка сервера');
