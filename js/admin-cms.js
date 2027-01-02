@@ -973,6 +973,10 @@
         const {data:response,error}=await supabase.functions.invoke('send-notifications',{body:{title,message,url:targetUrl}});
         if(error)throw error;
         if(!response||typeof response.sent!=='number')throw new Error(response?.error||response?.message||'Сервер вернул неожиданный ответ.');
+        if(api?.configured){
+          try{await api.saveBroadcast({title,message,url:targetUrl});await loadBroadcastHistory();}
+          catch(historyError){console.warn('Не удалось сохранить историю рассылки в новой базе:',historyError.message);}
+        }
         const summary='Успешно отправлено: '+response.sent+'. Ошибок: '+(response.failed||0)+'. Удалено недействительных подписок: '+(response.removed||0)+'.';
         if(result)result.textContent=response.sent===0&&!response.failed?'Подписчиков пока нет. '+summary:summary;
         notify(response.sent>0?'Рассылка завершена. '+summary:'Рассылка обработана. '+summary);
