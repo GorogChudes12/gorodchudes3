@@ -439,6 +439,7 @@ async function handle(request, env) {
     return json({counts,liked});
   }
   if (path === "/api/likes" && request.method === "POST") {
+    if(await rateLimited(request,env,"story-like",60,3600))return fail("Слишком много попыток поставить лайк.",429);
     const body=await request.json().catch(()=>null), storyId=String(body?.story_id||""), visitor=String(body?.visitor_id||"");
     if (!storyId || !visitor || storyId.length>128 || visitor.length>128) return fail("Некорректный запрос.");
     const visitorHash=await sha256(visitor);
@@ -448,6 +449,7 @@ async function handle(request, env) {
     return json({liked:!exists});
   }
   if (path === "/api/analytics/visit" && request.method === "POST") {
+    if(await rateLimited(request,env,"analytics-visit",120,3600))return fail("Слишком много запросов аналитики.",429);
     const body=await request.json().catch(()=>null), visitor=String(body?.visitor_id||"").slice(0,128), page=String(body?.page_path||"/").slice(0,200);
     if (!visitor) return fail("visitor_id required");
     const visitorHash=await sha256(visitor);
