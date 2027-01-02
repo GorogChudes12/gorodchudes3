@@ -717,6 +717,7 @@
       login.hidden = true;
       workspace.hidden = false;
       const headerTabs = $('adminHeaderTabs'); if (headerTabs) headerTabs.hidden = false;
+      const menuToggle = $('adminMenuToggle'); if (menuToggle) menuToggle.hidden = false;
       initAdmin();
     }
     if (supabase) {
@@ -750,12 +751,16 @@
       render();
       login.hidden = true;
       workspace.hidden = false;
+      const headerTabs = $('adminHeaderTabs'); if (headerTabs) headerTabs.hidden = false;
+      const menuToggle = $('adminMenuToggle'); if (menuToggle) menuToggle.hidden = false;
       initAdmin();
     });
     $('adminLogout').addEventListener('click', async () => {
       if (supabase) await supabase.auth.signOut();
       workspace.hidden = true;
       const headerTabs = $('adminHeaderTabs'); if (headerTabs) headerTabs.hidden = true;
+      const menuToggle = $('adminMenuToggle'); if (menuToggle) { menuToggle.hidden = true; menuToggle.setAttribute('aria-expanded','false'); }
+      document.body.classList.remove('admin-menu-open');
       login.hidden = false;
       password.value = '';
       error.hidden = true;
@@ -766,9 +771,26 @@
   function initAdmin() {
     const analyticsRefresh = $('analyticsRefresh');
     if (analyticsRefresh) analyticsRefresh.addEventListener('click', loadSiteAnalytics);
+    const menuToggle=$('adminMenuToggle');
+    const adminMenu=$('adminHeaderTabs');
+    if(menuToggle&&adminMenu){
+      menuToggle.addEventListener('click',()=>{
+        const opened=document.body.classList.toggle('admin-menu-open');
+        menuToggle.setAttribute('aria-expanded',String(opened));
+        menuToggle.setAttribute('aria-label',opened?'Закрыть меню разделов':'Открыть меню разделов');
+      });
+      document.addEventListener('click',event=>{
+        if(document.body.classList.contains('admin-menu-open')&&!adminMenu.contains(event.target)&&!menuToggle.contains(event.target)){
+          document.body.classList.remove('admin-menu-open');menuToggle.setAttribute('aria-expanded','false');
+        }
+      });
+      document.addEventListener('keydown',event=>{if(event.key==='Escape'){document.body.classList.remove('admin-menu-open');menuToggle.setAttribute('aria-expanded','false');}});
+    }
     const adminTabButtons=[...document.querySelectorAll('[data-tab]')];
     adminTabButtons.forEach(button=>button.addEventListener('click',()=>{
       adminTabButtons.forEach(b=>b.classList.toggle('active',b===button));
+      document.body.classList.remove('admin-menu-open');
+      if(menuToggle)menuToggle.setAttribute('aria-expanded','false');
       document.querySelectorAll('.admin-tab').forEach(panel=>panel.hidden=panel.id!=='tab-'+button.dataset.tab);
       if (window.matchMedia('(max-width: 760px)').matches) button.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
       if (button.dataset.tab === 'analytics') loadSiteAnalytics();
