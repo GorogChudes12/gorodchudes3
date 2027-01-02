@@ -52,6 +52,21 @@ async function passwordHash(password, salt) {
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 310000, hash: "SHA-256" }, material, 256);
   return [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2,"0")).join("");
 }
+async function rateLimited(request, env, action, limit, windowSeconds) {
+  const ip=request.headers.get("cf-connecting-ip") || "unknown";
+  const secret=env.RATE_LIMIT_SECRET;
+  if (!secret) throw new Error("RATE_LIMIT_SECRET is not configured");
+  const bucketKey=await sha256(secret+"|"+action+"|"+ip);
+  const now=Math.floor(Date.now()/1000), windowStart=Math.floor(now/windowSeconds)*windowSeconds;
+  await env.DB.prepare(
+    "INSERT INTO api_rate_limits(bucket_key,action,window_start,request_count) VALUES(?,?,?,1) " +
+    "ON CONFLICT(bucket_key) DO UPDATE SET " +
+    "window_start=CASE WHEN api_rate_limits.window_start<>excluded.window_start THEN excluded.window_start ELSE api_rate_limits.window_start END, " +
+    "request_count=CASE WHEN api_rate_limits.window_start<>excluded.window_start THEN 1 ELSE api_rate_limits.request_count+1 END"
+  ).bind(bucketKey,action,windowStart).run();
+  const row=await env.DB.prepare("SELECT request_count FROM api_rate_limits WHERE bucket_key=?").bind(bucketKey).first();
+  return (row?.request_count||0)>limit;
+}
 async function admin(request, env) {
   const token = cookie(request, "gorod_admin");
   if (!token) return null;
@@ -140,6 +155,7 @@ async function handle(request, env) {
     return json({ok:true});
   }
   if (path === "/api/admin/login" && request.method === "POST") {
+    if (await rateLimited(request,env,"admin-login",8,900)) return fail("Слишком много попыток входа. Подождите 15 минут.",429);
     const body = await request.json().catch(() => null);
     const username = String(body?.username || "").trim();
     const password = String(body?.password || "");
@@ -182,6 +198,7 @@ async function handle(request, env) {
     try { return await uploadFile(request,env); } catch(e) { return fail("Загрузка не удалась: "+e.message,502); }
   }
   if (path === "/api/ideas" && request.method === "POST") {
+    if (await rateLimited(request,env,"idea-submit",5,3600)) return fail("Слишком много предложений за короткое время. Попробуйте позже.",429);
     const body = await request.json().catch(() => null);
     const name=String(body?.name||"").trim(), message=String(body?.message||"").trim(), category=String(body?.category||"school");
     if (!name || name.length>100 || !message || message.length>2000 || !["school","website"].includes(category)) return fail("Проверьте заполнение формы.");
