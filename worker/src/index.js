@@ -1,0 +1,214 @@
+/**
+ * «Город ЧУДЕС» API Worker.
+ * All privileged credentials stay in Worker secrets. Never expose them to the browser.
+ */
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 20 * 1024 * 1024;
+const SESSION_TTL = 60 * 60 * 12;
+
+function json(data, status = 200, extra = {}) {
+  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
+}
+function fail(message, status = 400) { return json({ error: message }, status); }
+function allowedOrigin(request, env) {
+  const origin = request.headers.get("Origin") || "";
+  const allowed = new Set([
+    "https://gorogchudes12.github.io",
+    ...(env.EXTRA_ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean)
+  ]);
+  return allowed.has(origin) ? origin : "";
+}
+function cors(request, env) {
+  const origin = allowedOrigin(request, env);
+  return origin ? {
+    "access-control-allow-origin": origin,
+    "access-control-allow-credentials": "true",
+    "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
+    "access-control-allow-headers": "content-type",
+    "vary": "Origin"
+  } : {};
+}
+function withCors(response, request, env) {
+  const headers = new Headers(response.headers);
+  for (const [k,v] of Object.entries(cors(request, env))) headers.set(k,v);
+  return new Response(response.body, { status: response.status, headers });
+}
+function cookie(request, name) {
+  const raw = request.headers.get("Cookie") || "";
+  const part = raw.split(";").map(x => x.trim()).find(x => x.startsWith(name + "="));
+  return part ? decodeURIComponent(part.slice(name.length + 1)) : "";
+}
+function randomToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return [...bytes].map(x => x.toString(16).padStart(2,"0")).join("");
+}
+async function sha256(value) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(bytes)].map(x => x.toString(16).padStart(2,"0")).join("");
+}
+async function passwordHash(password, salt) {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 310000, hash: "SHA-256" }, material, 256);
+  return [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2,"0")).join("");
+}
+async function admin(request, env) {
+  const token = cookie(request, "gorod_admin");
+  if (!token) return null;
+  const tokenHash = await sha256(token);
+  const row = await env.DB.prepare(
+    "SELECT s.username, u.full_name FROM admin_sessions s JOIN admin_users u ON u.username=s.username WHERE s.token_hash=? AND s.expires_at>? AND u.is_active=1"
+  ).bind(tokenHash, Math.floor(Date.now()/1000)).first();
+  return row || null;
+}
+async function githubRequest(env, path, init = {}) {
+  const url = "https://api.github.com/repos/" + env.GITHUB_OWNER + "/" + env.GITHUB_REPO + "/contents/" + path.split("/").map(encodeURIComponent).join("/");
+  const response = await fetch(url, {
+    ...init,
+    headers: {
+      "authorization": "Bearer " + env.GITHUB_TOKEN,
+      "accept": "application/vnd.github+json",
+      "x-github-api-version": "2022-11-28",
+      "user-agent": "gorod-chudes-worker",
+      ...(init.headers || {})
+    }
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.message || "GitHub API error " + response.status);
+  return body;
+}
+async function readContent(env) {
+  const item = await githubRequest(env, env.GITHUB_CONTENT_PATH);
+  const bytes = Uint8Array.from(atob(item.content.replace(/\n/g,"")), c => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+async function writeContent(env, data) {
+  const path = env.GITHUB_CONTENT_PATH;
+  let current = null;
+  try { current = await githubRequest(env, path); } catch (e) { if (!String(e.message).includes("Not Found")) throw e; }
+  const bytes = new TextEncoder().encode(JSON.stringify(data, null, 2) + "\n");
+  let binary = "";
+  for (let i=0;i<bytes.length;i+=0x8000) binary += String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  const body = { message: "Update site content via admin", content: btoa(binary), branch: env.GITHUB_BRANCH };
+  if (current?.sha) body.sha = current.sha;
+  await githubRequest(env, path, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+}
+function safeFileName(name) {
+  const base = String(name || "upload").normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g,"-").replace(/^-+|-+$/g,"").slice(-80);
+  return base || "upload";
+}
+async function uploadFile(request, env) {
+  const form = await request.formData();
+  const file = form.get("file");
+  const folder = String(form.get("folder") || "uploads").replace(/[^a-zA-Z0-9/_-]/g,"").replace(/^\/+|\/+$/g,"");
+  if (!(file instanceof File)) return fail("Файл не получен.");
+  const video = file.type === "video/mp4" || file.type === "video/webm";
+  if (!(file.type.startsWith("image/") || video)) return fail("Поддерживаются изображения, MP4 и WebM.");
+  if (file.size > (video ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES)) return fail(video ? "Видео больше 20 МБ. Для GitHub-хранилища это слишком большой файл." : "Изображение больше 8 МБ.");
+  const path = folder + "/" + Date.now() + "-" + crypto.randomUUID().slice(0,8) + "-" + safeFileName(file.name);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i=0;i<bytes.length;i+=0x8000) binary += String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  const content = btoa(binary);
+  await githubRequest(env, path, { method:"PUT", headers:{"content-type":"application/json"}, body:JSON.stringify({message:"Upload site media via admin",content,branch:env.GITHUB_BRANCH}) });
+  return json({ url:"https://" + env.GITHUB_OWNER + ".github.io/" + env.GITHUB_REPO + "/" + path, path });
+}
+async function handle(request, env) {
+  const url = new URL(request.url), path = url.pathname;
+  if (request.method === "OPTIONS") {
+    const origin = allowedOrigin(request, env);
+    return new Response(null, { status: origin ? 204 : 403, headers: cors(request, env) });
+  }
+  if (path === "/health" && request.method === "GET") return json({ ok:true, service:"gorod-chudes-api", version:1 });
+  if (path === "/api/content" && request.method === "GET") {
+    try { return json(await readContent(env), 200, { "cache-control":"public, max-age=30, s-maxage=60" }); }
+    catch (e) { return fail("Не удалось загрузить содержимое сайта: " + e.message, 502); }
+  }
+  if (path === "/api/admin/login" && request.method === "POST") {
+    const body = await request.json().catch(() => null);
+    const username = String(body?.username || "").trim();
+    const password = String(body?.password || "");
+    if (!/^[a-zA-Z0-9_-]{3,32}$/.test(username) || password.length < 1 || password.length > 200) return fail("Неверный логин или пароль.", 401);
+    const row = await env.DB.prepare("SELECT username,password_hash,password_salt,full_name FROM admin_users WHERE username=? COLLATE NOCASE AND is_active=1").bind(username).first();
+    if (!row || (await passwordHash(password,row.password_salt)) !== row.password_hash) return fail("Неверный логин или пароль.", 401);
+    const token = randomToken(), now = Math.floor(Date.now()/1000);
+    await env.DB.prepare("INSERT INTO admin_sessions(token_hash,username,expires_at,created_at) VALUES(?,?,?,?)").bind(await sha256(token),row.username,now+SESSION_TTL,now).run();
+    return json({ ok:true, username:row.username, full_name:row.full_name },200,{"set-cookie":"gorod_admin="+token+"; Path=/; HttpOnly; Secure; SameSite=None; Max-Age="+SESSION_TTL});
+  }
+  if (path === "/api/admin/logout" && request.method === "POST") {
+    const token = cookie(request,"gorod_admin");
+    if (token) await env.DB.prepare("DELETE FROM admin_sessions WHERE token_hash=?").bind(await sha256(token)).run();
+    return json({ok:true},200,{"set-cookie":"gorod_admin=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0"});
+  }
+  if (path === "/api/admin/me" && request.method === "GET") {
+    const user = await admin(request,env);
+    return user ? json({authenticated:true,...user}) : json({authenticated:false},401);
+  }
+  const user = await admin(request,env);
+  if (path.startsWith("/api/admin/") && !user) return fail("Требуется вход администратора.",401);
+  if (path === "/api/admin/content" && request.method === "PUT") {
+    const data = await request.json().catch(() => null);
+    if (!data || typeof data !== "object" || Array.isArray(data)) return fail("Некорректные данные.");
+    if ("committees" in data) delete data.committees;
+    try { await writeContent(env,data); return json({ok:true}); }
+    catch(e) { return fail("Не удалось опубликовать данные: "+e.message,502); }
+  }
+  if (path === "/api/admin/upload" && request.method === "POST") {
+    try { return await uploadFile(request,env); } catch(e) { return fail("Загрузка не удалась: "+e.message,502); }
+  }
+  if (path === "/api/ideas" && request.method === "POST") {
+    const body = await request.json().catch(() => null);
+    const name=String(body?.name||"").trim(), message=String(body?.message||"").trim(), category=String(body?.category||"school");
+    if (!name || name.length>100 || !message || message.length>2000 || !["school","website"].includes(category)) return fail("Проверьте заполнение формы.");
+    const id=crypto.randomUUID(), now=new Date().toISOString();
+    await env.DB.prepare("INSERT INTO ideas(id,name,school_class,category,message,status,created_at,updated_at) VALUES(?,?,?,?,?,'pending',?,?)")
+      .bind(id,name,String(body?.school_class||"").slice(0,30),category,message,Math.floor(Date.now()/1000),Math.floor(Date.now()/1000)).run();
+    return json({idea_id:id,created_at:now},201);
+  }
+  if (path === "/api/ideas/approved" && request.method === "GET") {
+    const rows=await env.DB.prepare("SELECT id,name,school_class,category,message,created_at FROM ideas WHERE status='approved' ORDER BY created_at DESC LIMIT 60").all();
+    return json(rows.results||[]);
+  }
+  if (path === "/api/admin/ideas" && request.method === "GET") {
+    const rows=await env.DB.prepare("SELECT id,name,school_class,category,message,status,datetime(created_at,'unixepoch') AS created_at FROM ideas ORDER BY created_at DESC").all();
+    return json(rows.results||[]);
+  }
+  const ideaMatch=path.match(/^\/api\/admin\/ideas\/([a-f0-9-]+)$/i);
+  if (ideaMatch && request.method === "PATCH") {
+    const body=await request.json().catch(()=>null), status=String(body?.status||"");
+    if (!["approved","rejected"].includes(status)) return fail("Недопустимый статус.");
+    await env.DB.prepare("UPDATE ideas SET status=?,updated_at=? WHERE id=?").bind(status,Math.floor(Date.now()/1000),ideaMatch[1]).run();
+    return json({ok:true});
+  }
+  if (ideaMatch && request.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM ideas WHERE id=?").bind(ideaMatch[1]).run();
+    return json({ok:true});
+  }
+  if (path === "/api/likes" && request.method === "POST") {
+    const body=await request.json().catch(()=>null), storyId=String(body?.story_id||""), visitor=String(body?.visitor_id||"");
+    if (!storyId || !visitor || storyId.length>128 || visitor.length>128) return fail("Некорректный запрос.");
+    const exists=await env.DB.prepare("SELECT 1 FROM story_likes WHERE story_id=? AND visitor_id=?").bind(storyId,visitor).first();
+    if (exists) await env.DB.prepare("DELETE FROM story_likes WHERE story_id=? AND visitor_id=?").bind(storyId,visitor).run();
+    else await env.DB.prepare("INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES(?,?,?)").bind(storyId,visitor,Math.floor(Date.now()/1000)).run();
+    return json({liked:!exists});
+  }
+  if (path === "/api/analytics/visit" && request.method === "POST") {
+    const body=await request.json().catch(()=>null), visitor=String(body?.visitor_id||"").slice(0,128), page=String(body?.page_path||"/").slice(0,200);
+    if (!visitor) return fail("visitor_id required");
+    await env.DB.prepare("INSERT INTO site_visits(visitor_id,page_path,visited_at) VALUES(?,?,?)").bind(visitor,page,Math.floor(Date.now()/1000)).run();
+    return json({ok:true});
+  }
+  if (path === "/api/admin/analytics" && request.method === "GET") {
+    const total=await env.DB.prepare("SELECT COUNT(*) AS count FROM site_visits").first();
+    const daily=await env.DB.prepare("SELECT date(visited_at,'unixepoch') AS day,COUNT(*) AS count FROM site_visits GROUP BY day ORDER BY day DESC LIMIT 30").all();
+    const pages=await env.DB.prepare("SELECT page_path,COUNT(*) AS count FROM site_visits GROUP BY page_path ORDER BY count DESC LIMIT 20").all();
+    return json({total:total?.count||0,daily:daily.results||[],pages:pages.results||[]});
+  }
+  return fail("Маршрут не найден.",404);
+}
+export default {
+  async fetch(request,env) {
+    try { return withCors(await handle(request,env),request,env); }
+    catch(e) { return withCors(fail("Внутренняя ошибка API: "+e.message,500),request,env); }
+  }
+};
