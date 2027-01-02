@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
     const payload = JSON.stringify({
       title: "Новая идея — «Город ЧУДЕС»",
       body: String(idea.name || "Посетитель") + (idea.school_class ? " · " + idea.school_class : "") + " · " + category,
-      url: "https://gorogchudes12.github.io/gorodchudes12/admin.html"
+      url: workerAuthorized ? String(body.url || "https://gorogchudes12.github.io/gorodchudes3/admin.html") : "https://gorogchudes12.github.io/gorodchudes12/admin.html"
     });
     const vapidKeys = await createVapidKeyPair(vapidPublicKey, vapidPrivateKey);
     const appServer = await webpush.ApplicationServer.new({ contactInformation: vapidSubject, vapidKeys });
