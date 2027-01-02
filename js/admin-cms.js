@@ -698,23 +698,22 @@
   }
   boot();
 
-  function adminTimeGreeting() {
+  function adminGreetingPeriod() {
     const hour = new Date().getHours();
-    if (hour >= 5 && hour < 12) return 'Доброе утро';
-    if (hour >= 12 && hour < 18) return 'Добрый день';
-    if (hour >= 18 && hour < 23) return 'Добрый вечер';
-    return 'Доброй ночи';
+    if (hour >= 5 && hour < 11) return { text: 'Доброе утро', theme: 'morning' };
+    if (hour >= 11 && hour < 17) return { text: 'Добрый день', theme: 'day' };
+    if (hour >= 17 && hour < 22) return { text: 'Добрый вечер', theme: 'evening' };
+    return { text: 'Доброй ночи', theme: 'night' };
   }
   async function showAdminGreeting(user) {
     const target = $('adminGreeting');
     if (!target || !supabase || !user) return;
     const { data: profile, error } = await supabase.from('admin_profiles')
       .select('full_name').eq('user_id', user.id).maybeSingle();
-    if (error || !profile?.full_name) {
-      target.textContent = 'Кабинет администратора';
-      return;
-    }
-    target.textContent = adminTimeGreeting() + ', ' + profile.full_name;
+    const name = !error && profile?.full_name ? profile.full_name : 'Администратор';
+    const period = adminGreetingPeriod();
+    target.className = 'admin-greeting is-' + period.theme;
+    target.innerHTML = `<div class="admin-greeting-brand"><img src="assets/logo.png" alt=""><span>ГОРОД ЧУДЕС</span></div><div class="admin-greeting-copy"><span class="admin-greeting-kicker">КАБИНЕТ АДМИНИСТРАТОРА</span><h2>${esc(period.text)},<br><strong>${esc(name)}</strong></h2></div><span class="admin-greeting-orb" aria-hidden="true"></span><span class="admin-greeting-horizon" aria-hidden="true"></span>`;
   }
   function initAdminGate() {
     const login = $('adminLogin');
