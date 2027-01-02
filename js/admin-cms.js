@@ -891,7 +891,7 @@
   function initAdmin() {
     const mediaMigrationCard=$('mediaMigrationCard'),migrateMediaButton=$('migrateLegacyMedia'),migrateMediaStatus=$('migrateLegacyMediaStatus');
     if(mediaMigrationCard)mediaMigrationCard.hidden=!api?.configured;
-    if(migrateMediaButton)migrateMediaButton.addEventListener('click',async()=>{
+    if(migrateMediaButton&&!migrateMediaButton.dataset.bound){migrateMediaButton.dataset.bound='1';migrateMediaButton.addEventListener('click',async()=>{
       if(!api?.configured)return;
       if(!confirm('Скопировать все найденные публичные фотографии и видео из Supabase Storage в новое хранилище? Старые файлы останутся на месте до проверки.'))return;
       migrateMediaButton.disabled=true;
@@ -906,7 +906,22 @@
         if(migrateMediaStatus)migrateMediaStatus.textContent='Перенос не завершён: '+(error.message||'ошибка сервера');
         notify('Не удалось перенести старые файлы: '+(error.message||'ошибка сервера'));
       }finally{migrateMediaButton.disabled=false;}
-    });
+    });}
+    const migratePrivateButton=$('migratePrivateData'),migratePrivateStatus=$('migratePrivateDataStatus');
+    if(migratePrivateButton&&!migratePrivateButton.dataset.bound){migratePrivateButton.dataset.bound='1';migratePrivateButton.addEventListener('click',async()=>{
+      if(!api?.configured)return;
+      if(!confirm('Перенести идеи, лайки, статистику и историю рассылок в закрытую базу? Старые записи Supabase останутся без изменений.'))return;
+      migratePrivateButton.disabled=true;
+      if(migratePrivateStatus)migratePrivateStatus.textContent='Копируем данные. Не закрывай страницу…';
+      try{
+        const result=await api.migratePrivateData();
+        if(migratePrivateStatus)migratePrivateStatus.textContent='Готово: идеи '+result.imported.ideas+', лайки '+result.imported.likes+', посещения '+result.imported.visits+', рассылки '+result.imported.broadcasts+'. Старые данные сохранены.';
+        notify('Приватные данные скопированы в D1. Проверь разделы перед отключением Supabase.');
+      }catch(error){
+        if(migratePrivateStatus)migratePrivateStatus.textContent='Перенос не завершён: '+(error.message||'ошибка сервера');
+        notify('Не удалось перенести приватные данные: '+(error.message||'ошибка сервера'));
+      }finally{migratePrivateButton.disabled=false;}
+    });}
     const analyticsRefresh = $('analyticsRefresh');
     if (analyticsRefresh) analyticsRefresh.addEventListener('click', loadSiteAnalytics);
     const menuToggle=$('adminMenuToggle');
