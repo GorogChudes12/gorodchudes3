@@ -48,6 +48,8 @@
     },
     async logout() { try { if (getToken()) await request('/api/auth/logout', { method: 'POST' }); } catch {} finally { setToken(''); } },
     getContent() { return request('/api/content'); },
+    getBackup() { return request('/api/admin/backup'); },
+    restoreBackup(backup) { return request('/api/admin/restore', { method: 'POST', body: JSON.stringify(backup) }); },
     saveContent(data, notification = {}) { return request('/api/admin/content', { method: 'PUT', body: JSON.stringify({ data, notification }) }); },
     async uploadMedia(file) {
       const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
