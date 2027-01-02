@@ -62,6 +62,7 @@
     },
     deleteMedia(key) { return request('/api/admin/media/' + encodeURIComponent(key), { method: 'DELETE' }); },
     migrateLegacyMedia() { return request('/api/admin/migrate-media', { method: 'POST', body: '{}' }); },
+    cleanupMedia() { return request('/api/admin/cleanup-media', { method: 'POST', body: '{}' }); },
     submitIdea(payload) { return request('/api/ideas', { method: 'POST', body: JSON.stringify(payload) }); },
     getApprovedIdeas() { return request('/api/ideas/approved'); },
     getAdminIdeas() { return request('/api/admin/ideas'); },
