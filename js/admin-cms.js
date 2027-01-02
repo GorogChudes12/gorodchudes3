@@ -843,7 +843,11 @@
       initAdmin();
     }
     if (api?.configured) {
-      api.currentUser().then(user => { if (user) showWorkspace(user); }).catch(error => console.warn('Worker session check:', error));
+      api.currentUser().then(user => { if (user) showWorkspace(user); }).catch(checkError => {
+        console.warn('Worker session check:', checkError);
+        error.textContent = 'Не удалось связаться с сервером кабинета. Проверьте подключение и повторите попытку.';
+        error.hidden = false;
+      });
     } else if (supabase) {
       supabase.auth.getSession().then(({ data: sessionData }) => {
         if (sessionData.session) showWorkspace(sessionData.session.user);
