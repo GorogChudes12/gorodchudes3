@@ -780,7 +780,10 @@
         menuToggle.setAttribute('aria-label',opened?'Закрыть меню разделов':'Открыть меню разделов');
       });
       document.addEventListener('click',event=>{
-        if(document.body.classList.contains('admin-menu-open')&&!adminMenu.contains(event.target)&&!menuToggle.contains(event.target)){
+        const path=typeof event.composedPath==='function'?event.composedPath():[];
+        const insideMenu=adminMenu.contains(event.target)||path.includes(adminMenu);
+        const insideToggle=menuToggle.contains(event.target)||path.includes(menuToggle);
+        if(document.body.classList.contains('admin-menu-open')&&!insideMenu&&!insideToggle){
           document.body.classList.remove('admin-menu-open');menuToggle.setAttribute('aria-expanded','false');
         }
       });
