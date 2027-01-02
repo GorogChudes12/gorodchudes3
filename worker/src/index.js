@@ -42,6 +42,11 @@ function fromBase64(value) {
   const binary = atob(value);
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
+function siteUrl(value, env) {
+  const base = env.SITE_BASE_URL || "https://gorogchudes12.github.io/gorodchudes3/";
+  try { return new URL(String(value || "./"), base).href; }
+  catch { return base; }
+}
 function safeName(value) {
   return String(value || "file").normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70) || "file";
 }
@@ -353,7 +358,7 @@ export default {
             visitorPush = await callSupabaseFunction("send-notifications", {
               title: String(notification.title || "Обновление сайта «Город ЧУДЕС»").slice(0, 80),
               message: String(notification.message || "На сайте появились новости и обновления.").slice(0, 180),
-              url: String(notification.url || "./").slice(0, 500)
+              url: siteUrl(notification.url || "./", env).slice(0, 500)
             }, env);
           } catch (pushError) { visitorPush = { error: pushError.message }; console.warn("Visitor push was not sent:", pushError.message); }
         }
@@ -465,7 +470,7 @@ export default {
           .bind(ideaId, name, schoolClass, category, message, now, now).run();
         let adminNotificationSent = false;
         try {
-          await callSupabaseFunction("send-idea-notification", { idea_id: ideaId, name, school_class: schoolClass, category }, env);
+          await callSupabaseFunction("send-idea-notification", { idea_id: ideaId, name, school_class: schoolClass, category, url: env.SITE_ADMIN_URL || siteUrl("admin.html", env) }, env);
           adminNotificationSent = true;
         } catch (pushError) { console.warn("Admin idea notification was not sent:", pushError.message); }
         return withCors(json({ ok: true, idea_id: ideaId, adminNotificationSent, message: "Идея отправлена на модерацию" }), request, env);
