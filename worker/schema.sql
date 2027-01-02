@@ -92,3 +92,8 @@ CREATE TABLE IF NOT EXISTS media_assets (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at);
+
+CREATE TABLE IF NOT EXISTS maintenance (
+  task TEXT PRIMARY KEY,
+  last_run TEXT NOT NULL
+);
