@@ -1145,17 +1145,24 @@
       $('albumFiles').addEventListener('change',()=>{$('albumFileNames').textContent=[...$('albumFiles').files].map(f=>f.name).join(' · ');});
       albumForm.onsubmit=async e=>{
         e.preventDefault();const files=[...$('albumFiles').files],eventId=$('albumEvent').value,title=val('albumTitle');if(!files.length||!eventId)return;
-        if(files.some(f=>!f.type.startsWith('image/'))){notify('В альбом можно добавлять только изображения.');return;}
+        if(files.some(f=>!['image/jpeg','image/png','image/webp','image/gif'].includes(f.type)||f.size>10*1024*1024)){notify('Для альбома подходят JPG, PNG, WebP или GIF до 10 МБ каждый.');return;}
         const button=$('albumSaveButton');button.disabled=true;button.textContent='Загружаем фотографии…';
         try{
           const photos=[];
           for(const file of files){
-            const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
-            const path='uploads/albums/'+Date.now()+'-'+Math.random().toString(36).slice(2,9)+'.'+ext;
-            const {error}=await supabase.storage.from('site-images').upload(path,file,{contentType:file.type,upsert:false});
-            if(error)throw error;
-            const {data:pub}=supabase.storage.from('site-images').getPublicUrl(path);
-            photos.push({id:makeId('photo'),image_url:pub.publicUrl,caption:file.name.replace(/\.[^.]+$/,'')});
+            let imageUrl;
+            if(api?.configured){
+              const uploaded=await api.uploadMedia(file);
+              imageUrl=uploaded.url;
+            }else{
+              const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+              const path='uploads/albums/'+Date.now()+'-'+Math.random().toString(36).slice(2,9)+'.'+ext;
+              const {error}=await supabase.storage.from('site-images').upload(path,file,{contentType:file.type,upsert:false});
+              if(error)throw error;
+              const {data:pub}=supabase.storage.from('site-images').getPublicUrl(path);
+              imageUrl=pub.publicUrl;
+            }
+            photos.push({id:makeId('photo'),image_url:imageUrl,caption:file.name.replace(/\.[^.]+$/,'')});
           }
           const album={id:makeId('album'),title,event_id:eventId,photos,created_at:new Date().toISOString()};
           data.albums=Array.isArray(data.albums)?data.albums:[];data.albums.unshift(album);
