@@ -712,8 +712,16 @@
       .select('full_name').eq('user_id', user.id).maybeSingle();
     const name = !error && profile?.full_name ? profile.full_name : 'Администратор';
     const period = adminGreetingPeriod();
-    target.className = 'admin-greeting is-' + period.theme;
+    target.hidden = false;
+    target.className = 'admin-greeting is-' + period.theme + ' is-intro';
     target.innerHTML = `<div class="admin-greeting-brand"><img src="assets/logo.png" alt=""><span>ГОРОД ЧУДЕС</span></div><div class="admin-greeting-copy"><span class="admin-greeting-kicker">КАБИНЕТ АДМИНИСТРАТОРА</span><h2>${esc(period.text)},<br><strong>${esc(name)}</strong></h2></div><span class="admin-greeting-orb" aria-hidden="true"></span><span class="admin-greeting-horizon" aria-hidden="true"></span>`;
+    window.setTimeout(() => {
+      target.classList.add('is-leaving');
+      window.setTimeout(() => {
+        target.hidden = true;
+        target.classList.remove('is-intro', 'is-leaving');
+      }, 380);
+    }, 2000);
   }
   function initAdminGate() {
     const login = $('adminLogin');
