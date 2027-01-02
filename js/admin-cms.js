@@ -75,7 +75,16 @@
     }
     try {
       if (api?.configured) {
-        await api.saveContent(data);
+        const isStoryPush = isNewStory || /история опубликована/i.test(message);
+        await api.saveContent(data, {
+          notifyAdmin: shouldNotifyAdmin,
+          sendSubscribers: shouldNotifySubscribers,
+          action: String(message || 'изменил контент сайта').replace(/[.!]+$/,'').slice(0,120),
+          details: isStoryPush ? 'Опубликована новая история' : 'Изменён контент сайта',
+          title: isStoryPush ? 'Новая история в «Городе ЧУДЕС»' : 'Обновление сайта «Город ЧУДЕС»',
+          message: isStoryPush ? 'Загляни посмотреть новую историю!' : 'На сайте появились новости и обновления.',
+          url: isStoryPush ? './#stories' : './'
+        });
         await cleanupMedia(previousData, data, 'saved');
       } else {
         if (!supabase) throw new Error('Сервер хранения не подключён.');
