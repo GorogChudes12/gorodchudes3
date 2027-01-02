@@ -124,6 +124,21 @@ async function handle(request, env) {
     try { return json(await readContent(env), 200, { "cache-control":"public, max-age=30, s-maxage=60" }); }
     catch (e) { return fail("Не удалось загрузить содержимое сайта: " + e.message, 502); }
   }
+  if (path === "/api/setup/admin" && request.method === "POST") {
+    if (!env.ADMIN_SETUP_SECRET || request.headers.get("x-setup-secret") !== env.ADMIN_SETUP_SECRET) return fail("Недостаточно прав.",403);
+    const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM admin_users").first();
+    if ((count?.count || 0) > 0) return fail("Первичная настройка уже выполнена.",409);
+    const body = await request.json().catch(() => null);
+    const username = String(body?.username || "").trim();
+    const fullName = String(body?.full_name || "").trim();
+    const password = String(body?.password || "");
+    if (!/^[a-zA-Z0-9_-]{3,32}$/.test(username) || fullName.length < 2 || fullName.length > 120 || password.length < 12 || password.length > 200) return fail("Логин, имя или пароль не соответствуют требованиям.");
+    const salt = randomToken();
+    const hash = await passwordHash(password,salt);
+    const now = Math.floor(Date.now()/1000);
+    await env.DB.prepare("INSERT INTO admin_users(username,full_name,password_hash,password_salt,is_active,created_at,updated_at) VALUES(?,?,?,?,1,?,?)").bind(username,fullName,hash,salt,now,now).run();
+    return json({ok:true});
+  }
   if (path === "/api/admin/login" && request.method === "POST") {
     const body = await request.json().catch(() => null);
     const username = String(body?.username || "").trim();
