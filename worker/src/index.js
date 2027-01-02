@@ -300,10 +300,15 @@ async function handle(request, env) {
     return json({ok:true});
   }
   if (path === "/api/admin/analytics" && request.method === "GET") {
-    const total=await env.DB.prepare("SELECT COUNT(*) AS count FROM site_visits").first();
-    const daily=await env.DB.prepare("SELECT date(visited_at,'unixepoch') AS day,COUNT(*) AS count FROM site_visits GROUP BY day ORDER BY day DESC LIMIT 30").all();
-    const pages=await env.DB.prepare("SELECT page_path,COUNT(*) AS count FROM site_visits GROUP BY page_path ORDER BY count DESC LIMIT 20").all();
-    return json({total:total?.count||0,daily:daily.results||[],pages:pages.results||[]});
+    const since=Math.floor(Date.now()/1000)-30*86400;
+    const [total,recent,sessions,daily,pages]=await Promise.all([
+      env.DB.prepare("SELECT COUNT(*) AS count FROM site_visits").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM site_visits WHERE visited_at>=?").bind(since).first(),
+      env.DB.prepare("SELECT COUNT(DISTINCT visitor_id) AS count FROM site_visits WHERE visited_at>=?").bind(since).first(),
+      env.DB.prepare("SELECT date(visited_at,'unixepoch') AS day,COUNT(*) AS count FROM site_visits WHERE visited_at>=? GROUP BY day ORDER BY day DESC LIMIT 30").bind(since).all(),
+      env.DB.prepare("SELECT page_path,COUNT(*) AS count FROM site_visits WHERE visited_at>=? GROUP BY page_path ORDER BY count DESC LIMIT 20").bind(since).all()
+    ]);
+    return json({total:total?.count||0,recent:recent?.count||0,sessions:sessions?.count||0,daily:daily.results||[],pages:pages.results||[]});
   }
   return fail("Маршрут не найден.",404);
 }
