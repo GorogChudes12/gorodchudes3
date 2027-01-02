@@ -1,22 +1,23 @@
 -- One-time migration seed. Run after worker/schema.sql.
 -- Historical visits are aggregated; raw visitor/session identifiers are not copied.
+-- Story visitor identifiers are SHA-256 hashed before being committed.
 BEGIN TRANSACTION;
 INSERT INTO ideas(id,name,school_class,category,message,status,created_at,updated_at,notification_sent_at,author_notification_sent_at) VALUES('0d10f7a5-d58a-43da-ac9e-9b75ec53ccde','Демьян','','website','Добавьте первый корпус','approved',1798884050,1798884050,NULL,NULL) ON CONFLICT(id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797160716713-hcrxm','fd8dc21b-91c7-41b5-b676-4feb2c7e878a',1797161449) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797160716713-hcrxm','43cd41d0-98c3-49c2-9294-8aa724c5aa9e',1797161524) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797160716713-hcrxm','27067780-1542-4dba-a6a0-fe9ee3386364',1797161895) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','5f61771c-7e52-45cd-9d37-0186cdf2bc04',1797176314) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','ffecafd4-1b9e-437d-8116-09c5f17465e1',1797256544) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','fd8dc21b-91c7-41b5-b676-4feb2c7e878a',1797260826) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','32f3fc0e-aaee-44fd-a135-c0468ce4b86c',1797261145) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','25f53ef7-3523-4629-ae68-f299d449d193',1797359267) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','5da6be74-3db6-425f-b3b2-14d104990f43',1797938878) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1798373104501-w080c','5da6be74-3db6-425f-b3b2-14d104990f43',1798373127) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1798373104501-w080c','fd8dc21b-91c7-41b5-b676-4feb2c7e878a',1798381453) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1798373104501-w080c','10c58163-bfe7-43c7-aa7c-95bbb7857e8e',1798497598) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','10c58163-bfe7-43c7-aa7c-95bbb7857e8e',1798497604) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1798824842276-gjjqz','fd8dc21b-91c7-41b5-b676-4feb2c7e878a',1798832924) ON CONFLICT(story_id,visitor_id) DO NOTHING;
-INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1798824842276-gjjqz','1e7a6511-789b-4f24-886a-20d9c294a2df',1798888805) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797160716713-hcrxm','33c838aa004d66c8b7b2a35f803d26e5c95a7468d5499b8b1a4a82c9509f9555',1797161449) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797160716713-hcrxm','c8f1eaecbc56ce5185a2f6388d97b9cf46e6097e1754ba5c254672da060a1231',1797161524) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797160716713-hcrxm','86706328e68018d531def5ace97a33c76182eb508e4b2415e5607f234d62f070',1797161895) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','5ff1c6ce90790bd0fb2c98280eb24fbd7f7a6b8acd368c431f5e1f9df370232c',1797176314) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','831a6dcffc9bf5c88e5b7888ce01502b02a249f957d002b584c2b94814c8964b',1797256544) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','33c838aa004d66c8b7b2a35f803d26e5c95a7468d5499b8b1a4a82c9509f9555',1797260826) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','c279653eb8e55aa98108b5377994c2441790e30ba5a9337b2c192835d0454a84',1797261145) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','ca1f8435aea89df94521e9d6c0864eada296044af84feb5910ec676a5e3f4cb4',1797359267) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','fdc9e6f11db07dabae63d2bcf742efef174150f134b34ab7d93e63096e5876e9',1797938878) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1798373104501-w080c','fdc9e6f11db07dabae63d2bcf742efef174150f134b34ab7d93e63096e5876e9',1798373127) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1798373104501-w080c','33c838aa004d66c8b7b2a35f803d26e5c95a7468d5499b8b1a4a82c9509f9555',1798381453) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1798373104501-w080c','a5cbe32a79f28e058d43a2853da277c69bd31e5a2bf74b5e330bcf207fe34e5b',1798497598) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1797169381307-tzs0p','a5cbe32a79f28e058d43a2853da277c69bd31e5a2bf74b5e330bcf207fe34e5b',1798497604) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1798824842276-gjjqz','33c838aa004d66c8b7b2a35f803d26e5c95a7468d5499b8b1a4a82c9509f9555',1798832924) ON CONFLICT(story_id,visitor_id) DO NOTHING;
+INSERT INTO story_likes(story_id,visitor_id,created_at) VALUES('story-1798824842276-gjjqz','4200b628dc9db630b90180145fedd15ba93a21cb12e0c74dc7c859879367c14e',1798888805) ON CONFLICT(story_id,visitor_id) DO NOTHING;
 INSERT INTO legacy_site_visit_summary(day,page_path,views,unique_sessions) VALUES('2026-12-14','__all__',257,87) ON CONFLICT(day,page_path) DO NOTHING;
 INSERT INTO legacy_site_visit_summary(day,page_path,views,unique_sessions) VALUES('2026-12-14','/gorodchudes-preview/',13,0) ON CONFLICT(day,page_path) DO NOTHING;
 INSERT INTO legacy_site_visit_summary(day,page_path,views,unique_sessions) VALUES('2026-12-14','/gorodchudes-preview/faq.html',2,0) ON CONFLICT(day,page_path) DO NOTHING;
