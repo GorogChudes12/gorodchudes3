@@ -130,6 +130,9 @@ async function uploadFile(request, env) {
 }
 async function handle(request, env) {
   const url = new URL(request.url), path = url.pathname;
+  if (path.startsWith("/api/admin/") && request.method !== "GET" && !allowedOrigin(request,env)) {
+    return fail("Недопустимый источник запроса.",403);
+  }
   if (request.method === "OPTIONS") {
     const origin = allowedOrigin(request, env);
     return new Response(null, { status: origin ? 204 : 403, headers: cors(request, env) });
