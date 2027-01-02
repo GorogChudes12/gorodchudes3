@@ -380,14 +380,14 @@ export default {
         if (!/^[0-9a-f-]{36}$/i.test(ideaId) || typeof sub.endpoint !== "string" || !sub.endpoint.startsWith("https://") || typeof keys.p256dh !== "string" || typeof keys.auth !== "string") {
           return withCors(json({ error: "Некорректная подписка" }, 400), request, env);
         }
-        const idea = await env.DB.prepare("SELECT id,status FROM ideas WHERE id = ?").bind(ideaId).first();
+        const idea = await env.DB.prepare("SELECT id,status,author_notification_sent_at FROM ideas WHERE id = ?").bind(ideaId).first();
         if (!idea || idea.status !== "pending") return withCors(json({ error: "Идея не найдена или уже рассмотрена" }, 404), request, env);
         const result = await callSupabaseFunction("register-idea-push", { idea_id: ideaId, subscription: sub }, env);
         return withCors(json({ ok: true, registered: !!result.registered }), request, env);
       }
       if (request.method === "POST" && path === "/api/admin/migrate-private-data") {
         const [legacyIdeas, legacyLikes, legacyVisits, legacyContent] = await Promise.all([
-          supabaseRest("/rest/v1/idea_submissions?select=id,name,school_class,category,message,status,created_at&order=created_at.asc&limit=10000", env),
+          supabaseRest("/rest/v1/idea_submissions?select=id,name,school_class,category,message,status,created_at,author_notification_sent_at&order=created_at.asc&limit=10000", env),
           supabaseRest("/rest/v1/story_likes?select=story_id,visitor_id,created_at&limit=10000", env),
           supabaseRest("/rest/v1/site_visits?select=id,visitor_id,page_path,visited_at&order=id.asc&limit=10000", env),
           supabaseRest("/rest/v1/site_content?select=broadcasts&id=eq.1", env)
@@ -396,8 +396,8 @@ export default {
         const statements = [];
         for (const idea of (legacyIdeas || [])) {
           const created = idea.created_at || new Date().toISOString();
-          statements.push(env.DB.prepare("INSERT OR IGNORE INTO ideas (id, name, school_class, category, message, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            .bind(String(idea.id), idea.name || "Ученик", idea.school_class || "", idea.category === "website" ? "website" : "school", idea.message || "", ["pending","approved","rejected"].includes(idea.status) ? idea.status : "pending", created, created));
+          statements.push(env.DB.prepare("undefined")
+            .bind(String(idea.id), idea.name || "Ученик", idea.school_class || "", idea.category === "website" ? "website" : "school", idea.message || "", ["pending","approved","rejected"].includes(idea.status) ? idea.status : "pending", idea.author_notification_sent_at || null, created, created));
         }
         for (const like of (legacyLikes || [])) {
           statements.push(env.DB.prepare("INSERT OR IGNORE INTO story_likes (story_id, visitor_id, created_at) VALUES (?, ?, ?)")
@@ -429,8 +429,14 @@ export default {
           .bind(body.status, new Date().toISOString(), ideaId).run();
         let push = null;
         if (body.status === "approved") {
-          try { push = await callSupabaseFunction("send-idea-approval", { idea_id: ideaId }, env); }
-          catch (error) { push = { error: error.message }; }
+          if (idea.author_notification_sent_at) push = { sent: 0, duplicate: true };
+          else {
+            try {
+              push = await callSupabaseFunction("send-idea-approval", { idea_id: ideaId }, env);
+              if (Number(push?.sent || 0) > 0) await env.DB.prepare("UPDATE ideas SET author_notification_sent_at = ? WHERE id = ?")
+                .bind(new Date().toISOString(), ideaId).run();
+            } catch (error) { push = { error: error.message }; }
+          }
         }
         return withCors(json({ ok: true, push }), request, env);
       }
