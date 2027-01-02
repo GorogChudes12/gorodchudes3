@@ -486,6 +486,8 @@ export default {
         const content = backup?.version === 2 ? backup.content : backup;
         const required = ["members", "committees", "projects", "gallery", "albums", "stories", "settings"];
         if (!content || required.some(key => !(key in content))) return withCors(json({ error: "Файл резервной копии не распознан" }, 400), request, env);
+        if (backup?.version === 2) {
+        }
         const keys = new Set();
         const scanMedia = value => {
           if (typeof value === "string") {
