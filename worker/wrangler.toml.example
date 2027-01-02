@@ -1,0 +1,32 @@
+name = "gorod-chudes-api"
+main = "src/index.js"
+compatibility_date = "2027-01-02"
+workers_dev = true
+
+[vars]
+GITHUB_OWNER = "GorogChudes12"
+GITHUB_REPO = "gorodchudes3"
+GITHUB_BRANCH = "migration/github-storage-2027"
+GITHUB_MANIFEST_PATH = "data/site-content.json"
+ALLOWED_ORIGINS = "https://gorogchudes12.github.io"
+MEDIA_PUBLIC_PREFIX = "/media/"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gorod-chudes-private"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "gorod-chudes-media"
+
+# Configure these as encrypted Worker secrets, never in this file:
+# GITHUB_TOKEN
+# SESSION_SECRET
+# ADMIN_USERS_JSON
+#
+# ADMIN_USERS_JSON format:
+# [
+#   {"username":"DemyanTrish","fullName":"Тришкин Демьян","salt":"BASE64_SALT","hash":"BASE64_PBKDF2_SHA256_HASH","iterations":310000},
+#   {"username":"glavaa","fullName":"Пинчук Влад","salt":"BASE64_SALT","hash":"BASE64_PBKDF2_SHA256_HASH","iterations":310000}
+# ]
