@@ -28,7 +28,16 @@
     getToken,
     setToken,
     async login(username, password) {
-      const result = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+      const challenge = await request('/api/auth/challenge', { method: 'POST', body: JSON.stringify({ username }) });
+      const binarySalt = atob(challenge.salt);
+      const salt = Uint8Array.from(binarySalt, char => char.charCodeAt(0));
+      const passwordKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+      const derived = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: Number(challenge.iterations) || 310000, hash: 'SHA-256' }, passwordKey, 256);
+      const hmacKey = await crypto.subtle.importKey('raw', derived, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      const signature = new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey, new TextEncoder().encode(username + '.' + challenge.nonce)));
+      let binary = ''; signature.forEach(byte => binary += String.fromCharCode(byte));
+      const proof = btoa(binary).replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_');
+      const result = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, nonce: challenge.nonce, proof }) });
       setToken(result.token);
       return result.user;
     },
