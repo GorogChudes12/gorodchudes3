@@ -50,9 +50,11 @@
     getContent() { return request('/api/content'); },
     saveContent(data, notification = {}) { return request('/api/admin/content', { method: 'PUT', body: JSON.stringify({ data, notification }) }); },
     async uploadMedia(file) {
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+      let hash = ''; digest.forEach(byte => hash += byte.toString(16).padStart(2, '0'));
       return request('/api/admin/media', {
         method: 'POST',
-        headers: { 'content-type': file.type, 'x-file-name': file.name },
+        headers: { 'content-type': file.type, 'x-file-name': file.name, 'x-file-sha256': hash },
         body: file
       });
     },
