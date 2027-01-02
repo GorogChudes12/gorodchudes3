@@ -78,6 +78,38 @@ async function admin(request, env) {
   ).bind(tokenHash, Math.floor(Date.now()/1000)).first();
   return row || null;
 }
+async function callPushBridge(env, payload) {
+  const endpoint=env.SUPABASE_PUSH_BRIDGE_URL;
+  const secret=env.PUSH_BRIDGE_SECRET;
+  if(!endpoint||!secret||!env.SUPABASE_PUBLISHABLE_KEY) throw new Error("Push bridge is not configured.");
+  const body=JSON.stringify(payload);
+  const timestamp=String(Math.floor(Date.now()/1000));
+  const nonce=randomToken();
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const signature=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(timestamp+"."+nonce+"."+body));
+  const hex=[...new Uint8Array(signature)].map(x=>x.toString(16).padStart(2,"0")).join("");
+  const response=await fetch(endpoint,{
+    method:"POST",
+    headers:{
+      "content-type":"application/json",
+      "apikey":env.SUPABASE_PUBLISHABLE_KEY,
+      "x-gorod-timestamp":timestamp,
+      "x-gorod-nonce":nonce,
+      "x-gorod-signature":hex
+    },
+    body
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error||"Push bridge returned HTTP "+response.status);
+  return result;
+}
+async function saveBroadcastHistory(env, item) {
+  const content=await readContent(env);
+  const history=Array.isArray(content.broadcasts)?content.broadcasts:[];
+  content.broadcasts=[item,...history].slice(0,100);
+  await writeContent(env,content);
+  return content.broadcasts;
+}
 async function githubRequest(env, path, init = {}) {
   const url = "https://api.github.com/repos/" + env.GITHUB_OWNER + "/" + env.GITHUB_REPO + "/contents/" + path.split("/").map(encodeURIComponent).join("/");
   const response = await fetch(url, {
@@ -242,6 +274,42 @@ async function handle(request, env) {
     try { await writeContent(env,data); return json({ok:true}); }
     catch(e) { return fail("Не удалось опубликовать данные: "+e.message,502); }
   }
+  if (path === "/api/admin/push-subscription" && request.method === "POST") {
+    const body=await request.json().catch(()=>null),sub=body?.subscription||{},keys=sub.keys||{};
+    if(typeof sub.endpoint!=="string"||!sub.endpoint.startsWith("https://")||sub.endpoint.length>2048||typeof keys.p256dh!=="string"||typeof keys.auth!=="string")return fail("Некорректная push-подписка.");
+    try{return json(await callPushBridge(env,{action:"register-admin",username:user.username,subscription:sub}));}
+    catch(error){return fail("Не удалось зарегистрировать уведомления: "+error.message,502);}
+  }
+  if (path === "/api/ideas/push-subscription" && request.method === "POST") {
+    if(await rateLimited(request,env,"idea-push-registration",10,3600))return fail("Слишком много попыток регистрации уведомлений.",429);
+    const body=await request.json().catch(()=>null),ideaId=String(body?.idea_id||""),sub=body?.subscription||{},keys=sub.keys||{};
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ideaId)||typeof sub.endpoint!=="string"||!sub.endpoint.startsWith("https://")||sub.endpoint.length>2048||typeof keys.p256dh!=="string"||typeof keys.auth!=="string")return fail("Некорректная push-подписка.");
+    const idea=await env.DB.prepare("SELECT id,status FROM ideas WHERE id=?").bind(ideaId).first();
+    if(!idea||idea.status!=="pending")return fail("Предложение не найдено или уже обработано.",404);
+    try{return json(await callPushBridge(env,{action:"register-idea",idea_id:ideaId,subscription:sub}));}
+    catch(error){return fail("Не удалось зарегистрировать уведомление: "+error.message,502);}
+  }
+  if (path === "/api/admin/notifications/change" && request.method === "POST") {
+    const body=await request.json().catch(()=>null);
+    const action=String(body?.action||"изменил данные сайта").replace(/[<>]/g,"").slice(0,120);
+    const details=String(body?.details||"").replace(/[<>]/g,"").slice(0,240);
+    try{return json(await callPushBridge(env,{action:"admin-change",username:user.username,action_text:action,details}));}
+    catch(error){return fail("Не удалось отправить уведомление администраторам: "+error.message,502);}
+  }
+  if (path === "/api/admin/notifications/broadcast" && request.method === "POST") {
+    const body=await request.json().catch(()=>null);
+    const title=String(body?.title||"").trim().slice(0,80),message=String(body?.message||"").trim().slice(0,180);
+    let target;
+    try{const parsed=new URL(String(body?.url||"./"),"https://gorogchudes12.github.io/gorodchudes3/");if(parsed.origin!=="https://gorogchudes12.github.io")throw new Error();target=parsed.href;}
+    catch{return fail("Ссылка должна вести на сайт «Город ЧУДЕС».");}
+    if(!title||!message)return fail("Заполните заголовок и текст уведомления.");
+    try{
+      const result=await callPushBridge(env,{action:"broadcast",title,message,url:target});
+      const item={id:crypto.randomUUID(),title,message,url:target,sent:Number(result.sent)||0,failed:Number(result.failed)||0,removed:Number(result.removed)||0,created_at:new Date().toISOString()};
+      try{await saveBroadcastHistory(env,item);}catch(error){console.error("Broadcast history save failed:",error.message);}
+      return json({...result,history_item:item});
+    }catch(error){return fail("Не удалось отправить рассылку: "+error.message,502);}
+  }
   if (path === "/api/admin/delete-upload" && request.method === "POST") {
     const body = await request.json().catch(() => null);
     try { return await deleteUploadedFile(env, body?.path); }
@@ -256,9 +324,15 @@ async function handle(request, env) {
     const name=String(body?.name||"").trim(), message=String(body?.message||"").trim(), category=String(body?.category||"school");
     if (!name || name.length>100 || !message || message.length>2000 || !["school","website"].includes(category)) return fail("Проверьте заполнение формы.");
     const id=crypto.randomUUID(), now=new Date().toISOString();
+    const schoolClass=String(body?.school_class||"").slice(0,30);
     await env.DB.prepare("INSERT INTO ideas(id,name,school_class,category,message,status,created_at,updated_at) VALUES(?,?,?,?,?,'pending',?,?)")
-      .bind(id,name,String(body?.school_class||"").slice(0,30),category,message,Math.floor(Date.now()/1000),Math.floor(Date.now()/1000)).run();
-    return json({idea_id:id,created_at:now},201);
+      .bind(id,name,schoolClass,category,message,Math.floor(Date.now()/1000),Math.floor(Date.now()/1000)).run();
+    let adminNotification={sent:0};
+    try {
+      adminNotification=await callPushBridge(env,{action:"idea-created",name,school_class:schoolClass,category,idea_id:id});
+      if((adminNotification.sent||0)>0)await env.DB.prepare("UPDATE ideas SET notification_sent_at=? WHERE id=?").bind(Math.floor(Date.now()/1000),id).run();
+    } catch(error) { console.warn("Admin idea push was not sent:",error.message); }
+    return json({idea_id:id,created_at:now,admin_notified:(adminNotification.sent||0)>0},201);
   }
   if (path === "/api/ideas/approved" && request.method === "GET") {
     const rows=await env.DB.prepare("SELECT id,name,school_class,category,message,datetime(created_at,'unixepoch') AS created_at FROM ideas WHERE status='approved' ORDER BY created_at DESC LIMIT 60").all();
@@ -272,8 +346,17 @@ async function handle(request, env) {
   if (ideaMatch && request.method === "PATCH") {
     const body=await request.json().catch(()=>null), status=String(body?.status||"");
     if (!["approved","rejected"].includes(status)) return fail("Недопустимый статус.");
+    const idea=await env.DB.prepare("SELECT id,name,status,author_notification_sent_at FROM ideas WHERE id=?").bind(ideaMatch[1]).first();
+    if(!idea)return fail("Предложение не найдено.",404);
     await env.DB.prepare("UPDATE ideas SET status=?,updated_at=? WHERE id=?").bind(status,Math.floor(Date.now()/1000),ideaMatch[1]).run();
-    return json({ok:true});
+    let notification={sent:0};
+    if(status==="approved"&&idea.status!=="approved"&&!idea.author_notification_sent_at){
+      try{
+        notification=await callPushBridge(env,{action:"idea-approved",idea_id:idea.id});
+        if((notification.sent||0)>0)await env.DB.prepare("UPDATE ideas SET author_notification_sent_at=? WHERE id=?").bind(Math.floor(Date.now()/1000),idea.id).run();
+      }catch(error){notification={sent:0,error:error.message};}
+    }
+    return json({ok:true,notification});
   }
   if (ideaMatch && request.method === "DELETE") {
     await env.DB.prepare("DELETE FROM ideas WHERE id=?").bind(ideaMatch[1]).run();
