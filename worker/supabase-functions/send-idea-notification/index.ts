@@ -58,10 +58,6 @@ Deno.serve(async (req) => {
       if (ideaError) throw ideaError;
       if (!data) return new Response(JSON.stringify({ sent: 0, message: "Idea not found or too old." }), { status: 404, headers: { ...cors, "Content-Type": "application/json" } });
       idea = data;
-      const { data: claimed, error: claimError } = await adminClient.from("idea_submissions").update({ notification_sent_at: new Date().toISOString() })
-        .eq("id", ideaId).is("notification_sent_at", null).select("id").maybeSingle();
-      if (claimError) throw claimError;
-      if (!claimed) return new Response(JSON.stringify({ sent: 0, failed: 0, duplicate: true }), { headers: { ...cors, "Content-Type": "application/json" } });
     }
 
     const { data: subs, error: subsError } = await adminClient
@@ -69,15 +65,13 @@ Deno.serve(async (req) => {
     if (subsError) throw subsError;
     if (!subs || subs.length === 0) return new Response(JSON.stringify({ sent: 0, failed: 0, message: "No administrator devices are subscribed." }), { headers: { ...cors, "Content-Type": "application/json" } });
 
-    const { data: claimed, error: claimError } = await adminClient
-      .from("idea_submissions")
-      .update({ notification_sent_at: new Date().toISOString() })
-      .eq("id", ideaId)
-      .is("notification_sent_at", null)
-      .select("id")
-      .maybeSingle();
-    if (claimError) throw claimError;
-    if (!claimed) return new Response(JSON.stringify({ sent: 0, failed: 0, duplicate: true }), { headers: { ...cors, "Content-Type": "application/json" } });
+    if (!workerAuthorized) {
+      const { data: claimed, error: claimError } = await adminClient.from("idea_submissions")
+        .update({ notification_sent_at: new Date().toISOString() }).eq("id", ideaId)
+        .is("notification_sent_at", null).select("id").maybeSingle();
+      if (claimError) throw claimError;
+      if (!claimed) return new Response(JSON.stringify({ sent: 0, failed: 0, duplicate: true }), { headers: { ...cors, "Content-Type": "application/json" } });
+    }
 
     const category = idea.category === "website" ? "Идея для сайта" : "Идея для школы";
     const payload = JSON.stringify({
