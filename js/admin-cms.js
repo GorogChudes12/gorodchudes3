@@ -951,7 +951,7 @@
       }catch(error){
         console.error('Manual push broadcast failed:',error);
         if(result)result.textContent='Не удалось отправить уведомление: '+(error.message||'ошибка сервера');
-        notify('Не удалось отправить уведомление. Проверьте соединение и логи send-notifications.');
+        notify('Не удалось отправить уведомление. Проверьте соединение и настройки push-моста.');
       }finally{
         button.disabled=false;
         button.textContent='Отправить всем';
