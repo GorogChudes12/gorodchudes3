@@ -802,6 +802,11 @@
       return !!record;
     }
     async function showWorkspace(user) {
+      if (api?.configured && !(await api.currentUser())) {
+        error.textContent = 'Сессия нового сервера истекла. Войдите ещё раз.';
+        error.hidden = false;
+        return;
+      }
       if (!(await isAdmin(user))) {
         await supabase.auth.signOut();
         error.textContent = 'У этой учётной записи нет прав администратора.';
@@ -818,8 +823,11 @@
       initAdmin();
     }
     if (supabase) {
-      supabase.auth.getSession().then(({ data: sessionData }) => {
-        if (sessionData.session) showWorkspace(sessionData.session.user);
+      supabase.auth.getSession().then(async ({ data: sessionData }) => {
+        if (sessionData.session) {
+          if (api?.configured && !(await api.currentUser())) return;
+          showWorkspace(sessionData.session.user);
+        }
       });
     } else {
       error.textContent = 'Не удалось подключиться к Supabase. Обновите страницу и попробуйте снова.';
@@ -844,6 +852,7 @@
           refresh_token: loginData.refresh_token
         });
         if (sessionError || !sessionData.session) throw new Error('Не удалось создать защищённую сессию. Повторите вход.');
+        if (api?.configured) await api.login(loginName, password.value);
         if (!(await isAdmin(sessionData.session.user))) {
           await supabase.auth.signOut();
           throw new Error('У этой учётной записи нет прав администратора.');
@@ -866,6 +875,7 @@
     });
     $('adminLogout').addEventListener('click', async () => {
       if (supabase) await supabase.auth.signOut();
+      if (api?.configured) api.logout();
       workspace.hidden = true;
       const headerTabs = $('adminHeaderTabs'); if (headerTabs) headerTabs.hidden = true;
       const menuToggle = $('adminMenuToggle'); if (menuToggle) { menuToggle.hidden = true; menuToggle.setAttribute('aria-expanded','false'); }
