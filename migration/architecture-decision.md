@@ -15,7 +15,7 @@ This repository is public and uses GitHub Pages. Git records every upload and de
 ## Free-tier guardrails
 
 - Workers Free currently includes 100,000 requests/day and 10 ms CPU per request.
-- D1 Free currently includes 5 million rows read/day, 100,000 rows written/day, 5 GB total account storage, with 500 MB max per database.
+- D1 Free currently includes 5 million rows read/day, 100,000 rows written/day, 5 GB total account storage; the individual database hard limit is 10 GB.
 - R2 Free currently includes 10 GB-month Standard storage, 1 million Class A and 10 million Class B operations/month; internet egress is free.
 - These are quotas, not an unlimited guarantee. The project must monitor usage and fail safely rather than silently enable paid billing.
 
