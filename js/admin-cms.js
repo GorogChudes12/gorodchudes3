@@ -1025,7 +1025,7 @@
       if(!editingStoryId&&!selectedFiles.length){notify('Выбери хотя бы одну фотографию или видео.');storyFile?.focus();return;}
       if(!editingStoryId&&!val('storyMemoryTitle').trim()){notify('Укажи название нового воспоминания.');$('storyMemoryTitle').focus();return;}
       if(editingStoryId&&!val('storyTitle')){notify('Добавь название для истории.');$('storyTitle').focus();return;}
-      for(const file of selectedFiles){const ext=(file.name.split('.').pop()||'').toLowerCase(),video=file.type.startsWith('video/')||['mp4','webm'].includes(ext),mime=file.type||(ext==='mp4'?'video/mp4':ext==='webm'?'video/webm':'');if(video&&(!['video/mp4','video/webm'].includes(mime)||file.size>50*1024*1024)){notify('Видео поддерживается в MP4 и WebM до 50 МБ: '+file.name);return;}}
+      for(const file of selectedFiles){const ext=(file.name.split('.').pop()||'').toLowerCase(),video=file.type.startsWith('video/')||['mp4','webm'].includes(ext),mime=file.type||(ext==='mp4'?'video/mp4':ext==='webm'?'video/webm':''),maxVideoBytes=window.GOROD_API?.configured?20*1024*1024:50*1024*1024;if(video&&(!['video/mp4','video/webm'].includes(mime)||file.size>maxVideoBytes)){notify('Видео поддерживается в MP4 и WebM до '+(window.GOROD_API?.configured?'20':'50')+' МБ: '+file.name);return;}}
       const submit=$('publishStoryButton');if(submit)submit.disabled=true;
       notify(editingStoryId?'Сохраняем изменения истории…':'Загружаем истории в воспоминание…');
       try{
