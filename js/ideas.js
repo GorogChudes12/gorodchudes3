@@ -78,7 +78,7 @@
       const wantsPush = data.get('notify_on_approval') === 'on';
       // Request permission immediately during the submit gesture, before network work.
       let permissionPromise = null;
-      if (wantsPush && !window.GOROD_API?.configured && 'Notification' in window && Notification.permission === 'default') {
+      if (wantsPush && 'Notification' in window && Notification.permission === 'default') {
         permissionPromise = Notification.requestPermission();
       }
       const payload = {
