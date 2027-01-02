@@ -3,6 +3,7 @@
   const notice = document.getElementById('ideaNotice');
   const feed = document.getElementById('approvedIdeasFeed');
   const config = window.GOROD_CONFIG;
+  const VAPID_PUBLIC_KEY = 'BJUkZ3qO_GhUMalfWw8D8FQ5yL9APtk_QaVrE0d3iDWuLRXNxTqV3RFx-VCrYIJY__YIJYwU4f0fOCNMoYh55i0';
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const categoryLabel = value => value === 'website' ? 'Идея для сайта' : 'Идея для школы';
   const dateLabel = value => {
@@ -12,6 +13,27 @@
   let client = null;
   if (window.supabase && config?.supabaseUrl && config?.supabasePublishableKey) {
     client = window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey, {auth:{persistSession:false}});
+  }
+  const decodeKey = value => {
+    const padding = '='.repeat((4 - value.length % 4) % 4);
+    const raw = atob((value + padding).replace(/-/g,'+').replace(/_/g,'/'));
+    return Uint8Array.from([...raw].map(char => char.charCodeAt(0)));
+  };
+  async function registerAuthorPush(ideaId) {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window) || Notification.permission !== 'granted') return false;
+    const registration = await navigator.serviceWorker.register('./sw.js');
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: decodeKey(VAPID_PUBLIC_KEY)
+      });
+    }
+    const {error} = await client.functions.invoke('register-idea-push', {
+      body: {idea_id: ideaId, subscription: subscription.toJSON()}
+    });
+    if (error) throw error;
+    return true;
   }
   async function loadApprovedIdeas() {
     if (!feed) return;
@@ -30,7 +52,7 @@
     }
     feed.innerHTML = data.map(idea => `<article class="public-idea-card">
       <div class="public-idea-meta"><span>${escapeHtml(categoryLabel(idea.category))}</span><time>${escapeHtml(dateLabel(idea.created_at))}</time></div>
-      <p class="public-idea-message">${escapeHtml(idea.message).replace(/\n/g,'<br>')}</p>
+      <p class="public-idea-message">${escapeHtml(idea.message).replace(/\\n/g,'<br>')}</p>
       <div class="public-idea-author">Предложил(а): <b>${escapeHtml(idea.name || 'Ученик')}${idea.school_class ? ' · '+escapeHtml(idea.school_class) : ''}</b></div>
     </article>`).join('');
   }
@@ -44,6 +66,12 @@
       }
       const button = form.querySelector('button[type="submit"]');
       const data = new FormData(form);
+      const wantsPush = data.get('notify_on_approval') === 'on';
+      // Request permission immediately during the submit gesture, before network work.
+      let permissionPromise = null;
+      if (wantsPush && 'Notification' in window && Notification.permission === 'default') {
+        permissionPromise = Notification.requestPermission();
+      }
       const payload = {
         name: String(data.get('name') || '').trim(),
         school_class: String(data.get('school_class') || '').trim(),
@@ -57,10 +85,23 @@
       notice.textContent = 'Отправляем идею…';
       notice.classList.remove('error','success');
       try {
-        const {error} = await client.from('idea_submissions').insert(payload);
+        const {data:createdIdea, error} = await client.from('idea_submissions').insert(payload).select('id').single();
         if (error) throw error;
+        let pushReady = false;
+        if (wantsPush) {
+          try {
+            const permission = permissionPromise ? await permissionPromise : (('Notification' in window) ? Notification.permission : 'unsupported');
+            if (permission === 'granted') pushReady = await registerAuthorPush(createdIdea.id);
+          } catch (pushError) {
+            console.warn('Could not register idea approval notification:', pushError);
+          }
+        }
         form.reset();
-        notice.textContent = 'Готово! Идея отправлена на проверку команде. Если её одобрят, она появится в ленте.';
+        notice.textContent = pushReady
+          ? 'Готово! Идея отправлена на проверку. Если её одобрят, мы пришлём уведомление на это устройство.'
+          : wantsPush
+            ? 'Идея отправлена на проверку. Уведомления не подключились, но результат можно будет увидеть в ленте.'
+            : 'Готово! Идея отправлена на проверку команде. Если её одобрят, она появится в ленте.';
         notice.classList.add('success');
       } catch (error) {
         console.error('Idea submission failed:', error);
