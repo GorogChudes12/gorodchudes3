@@ -487,6 +487,10 @@ export default {
         const required = ["members", "committees", "projects", "gallery", "albums", "stories", "settings"];
         if (!content || required.some(key => !(key in content))) return withCors(json({ error: "Файл резервной копии не распознан" }, 400), request, env);
         if (backup?.version === 2) {
+          const requiredPrivate = ["ideas","story_likes","site_visits","broadcasts","admin_activity"];
+          if (!backup.private || requiredPrivate.some(key => !Array.isArray(backup.private[key]))) {
+            return withCors(json({ error: "Неполная резервная копия приватных данных" }, 400), request, env);
+          }
         }
         const keys = new Set();
         const scanMedia = value => {
@@ -505,10 +509,6 @@ export default {
         if (missing.length) return withCors(json({ error: "В резервной копии есть ссылки на отсутствующие медиафайлы: " + missing.slice(0, 5).join(", ") + (missing.length > 5 ? " и другие" : "") + ". Файлы не входят в JSON-резервную копию." }, 409), request, env);
         await writeManifest(content, env, admin);
         if (backup?.version === 2) {
-          const requiredPrivate = ["ideas","story_likes","site_visits","broadcasts","admin_activity"];
-          if (!backup.private || requiredPrivate.some(key => !Array.isArray(backup.private[key]))) {
-            return withCors(json({ error: "Неполная резервная копия приватных данных" }, 400), request, env);
-          }
           const p = backup.private;
           const statements = [
             env.DB.prepare("DELETE FROM ideas"), env.DB.prepare("DELETE FROM story_likes"),
