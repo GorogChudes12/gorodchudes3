@@ -1,6 +1,7 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 8 * 1024 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm"]);
 
@@ -177,6 +178,25 @@ async function writeManifest(data, env, admin) {
 async function mediaIsReferenced(key, env) {
   const manifest = await readManifest(env, true);
   return JSON.stringify(manifest).includes("/media/" + key);
+}
+async function putMedia(env, key, body, size, contentType, metadata = {}) {
+  const existing = await env.MEDIA.head(key);
+  if (existing) {
+    await env.DB.prepare("INSERT OR IGNORE INTO media_assets (object_key, size_bytes, content_type, created_at) VALUES (?, ?, ?, ?)")
+      .bind(key, existing.size, contentType, new Date().toISOString()).run();
+    return true;
+  }
+  const usage = await env.DB.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS bytes FROM media_assets").first();
+  if (Number(usage?.bytes || 0) + size > MAX_MEDIA_BYTES) throw new Error("Достигнут лимит хранилища проекта (8 ГБ). Удалите ненужные материалы.");
+  try {
+    await env.MEDIA.put(key, body, { httpMetadata: { contentType }, customMetadata: metadata });
+    await env.DB.prepare("INSERT INTO media_assets (object_key, size_bytes, content_type, created_at) VALUES (?, ?, ?, ?)")
+      .bind(key, size, contentType, new Date().toISOString()).run();
+    return false;
+  } catch (error) {
+    await env.MEDIA.delete(key).catch(() => {});
+    throw error;
+  }
 }
 async function handleMedia(request, env, key) {
   if (!/^[a-zA-Z0-9/_-]+\.(?:jpg|jpeg|png|webp|gif|mp4|webm)$/i.test(key) || key.includes("..")) return json({ error: "Некорректный ключ файла" }, 400);
@@ -362,9 +382,8 @@ export default {
             const ext = type.split("/")[1].replace("jpeg", "jpg");
             const sourceHash = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source))));
             const key = "uploads/migrated/" + sourceHash + "." + ext;
-            const existing = await env.MEDIA.head(key);
-            if (!existing) {
-              await env.MEDIA.put(key, response.body, { httpMetadata: { contentType: type }, customMetadata: { migratedFrom: "supabase-storage", originalName: safeName(originalName) } });
+            const deduplicated = await putMedia(env, key, response.body, length, type, { migratedFrom: "supabase-storage", originalName: safeName(originalName) });
+            if (!deduplicated) {
               created.push(key);
               totalBytes += length;
             }
@@ -380,7 +399,7 @@ export default {
           const commit = await writeManifest(updated, env, admin);
           return withCors(json({ ok: true, files: replacements.size, bytes: totalBytes, commit }), request, env);
         } catch (error) {
-          await Promise.all(created.map(key => env.MEDIA.delete(key).catch(() => {})));
+          await Promise.all(created.map(async key => { await env.MEDIA.delete(key).catch(() => {}); await env.DB.prepare("DELETE FROM media_assets WHERE object_key = ?").bind(key).run().catch(() => {}); }));
           throw error;
         }
       }
@@ -397,18 +416,18 @@ export default {
         const digest = String(request.headers.get("x-file-sha256") || "").toLowerCase();
         if (!/^[a-f0-9]{64}$/.test(digest)) return withCors(json({ error: "Не удалось проверить файл. Повторите загрузку." }, 400), request, env);
         const key = "uploads/" + digest + "." + ext;
-        const existing = await env.MEDIA.head(key);
-        if (!existing) {
-          await env.MEDIA.put(key, request.body, { httpMetadata: { contentType: type }, customMetadata: { uploadedBy: admin.username, originalName: filename } });
+        const deduplicated = await putMedia(env, key, request.body, declared, type, { uploadedBy: admin.username, originalName: filename });
+        if (!deduplicated) {
           await env.DB.prepare("INSERT INTO admin_activity (id, username, action, details, created_at) VALUES (?, ?, ?, ?, ?)")
             .bind(id(), admin.username, "upload_media", key, new Date().toISOString()).run();
         }
-        return withCors(json({ key, url: new URL("/media/" + key, request.url).href, ok: true, deduplicated: !!existing }), request, env);
+        return withCors(json({ key, url: new URL("/media/" + key, request.url).href, ok: true, deduplicated }), request, env);
       }
       if (request.method === "DELETE" && path.startsWith("/api/admin/media/")) {
         const key = decodeURIComponent(path.slice("/api/admin/media/".length));
         if (await mediaIsReferenced(key, env)) return withCors(json({ error: "Сначала уберите файл из всех материалов сайта" }, 409), request, env);
         await env.MEDIA.delete(key);
+        await env.DB.prepare("DELETE FROM media_assets WHERE object_key = ?").bind(key).run();
         return withCors(json({ ok: true }), request, env);
       }
       if (request.method === "POST" && path === "/api/ideas") {
