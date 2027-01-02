@@ -267,6 +267,10 @@ async function handle(request, env) {
       return json({ok:true});
     } catch { return fail("Такой логин уже существует.",409); }
   }
+  if (path === "/api/admin/content" && request.method === "GET") {
+    try { return json(await readContent(env)); }
+    catch(e) { return fail("Не удалось загрузить данные: "+e.message,502); }
+  }
   if (path === "/api/admin/content" && request.method === "PUT") {
     const data = await request.json().catch(() => null);
     if (!data || typeof data !== "object" || Array.isArray(data)) return fail("Некорректные данные.");
