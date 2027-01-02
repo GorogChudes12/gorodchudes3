@@ -18,7 +18,8 @@
       visitorId = crypto.randomUUID ? crypto.randomUUID() : 'visitor-' + Date.now() + '-' + Math.random().toString(36).slice(2);
       localStorage.setItem('gorod-chudes-visitor-id', visitorId);
     }
-    const pagePath = location.pathname.replace(/\\/gorodchudes3\\/?/, '/') || '/';
+    let pagePath = location.pathname;
+    if (pagePath.startsWith('/gorodchudes3')) pagePath = pagePath.slice('/gorodchudes3'.length) || '/';
     const visitKey = 'gorod-chudes-visited:' + pagePath;
     if (!sessionStorage.getItem(visitKey)) {
       sessionStorage.setItem(visitKey, '1');
