@@ -52,6 +52,8 @@
     submitIdea(payload) { return request('/api/ideas', { method: 'POST', body: JSON.stringify(payload) }); },
     getApprovedIdeas() { return request('/api/ideas/approved'); },
     getAdminIdeas() { return request('/api/admin/ideas'); },
+    migratePrivateData() { return request('/api/admin/migrate-private-data', { method: 'POST', body: '{}' }); },
+    registerIdeaPush(id, subscription) { return request('/api/ideas/' + encodeURIComponent(id) + '/push', { method: 'POST', body: JSON.stringify({ subscription }) }); },
     updateIdea(id, status) { return request('/api/admin/ideas/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ status }) }); },
     deleteIdea(id) { return request('/api/admin/ideas/' + encodeURIComponent(id), { method: 'DELETE' }); },
     getBroadcasts() { return request('/api/admin/broadcasts'); },
