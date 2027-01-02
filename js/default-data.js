@@ -1,9 +1,9 @@
 window.GOROD_DEFAULTS = {
   members: [
-    {id:'leader-maxim',name:'Данилов Максим Игоревич',role:'Наставник',kind:'Наставник',photo_url:'',schoolClass:'',committee:'',bio:'',contacts:''},
-    {id:'leader-anastasia',name:'Романова Анастасия Андреевна',role:'Куратор',kind:'Куратор',photo_url:'',schoolClass:'',committee:'',bio:'',contacts:''},
-    {id:'leader-vlad',name:'Пинчук Влад Александрович',role:'Председатель ученического самоуправления',kind:'Председатель',photo_url:'',schoolClass:'',committee:'',bio:'',contacts:''},
-    {id:'leader-demyan',name:'Тришкин Демьян Никитич',role:'Заместитель председателя',kind:'Заместитель председателя',photo_url:'',schoolClass:'',committee:'',bio:'',contacts:''}
+    {id:'leader-maxim',name:'Данилов Максим Игоревич',role:'Наставник',kind:'Наставник',campus:'second',photo_url:'',schoolClass:'',committee:'',bio:'',contacts:''},
+    {id:'leader-anastasia',name:'Романова Анастасия Андреевна',role:'Куратор',kind:'Куратор',campus:'second',photo_url:'',schoolClass:'',committee:'',bio:'',contacts:''},
+    {id:'leader-vlad',name:'Пинчук Влад Александрович',role:'Председатель ученического самоуправления',kind:'Председатель',campus:'second',photo_url:'',schoolClass:'',committee:'',bio:'',contacts:''},
+    {id:'leader-demyan',name:'Тришкин Демьян Никитич',role:'Заместитель председателя',kind:'Заместитель председателя',campus:'second',photo_url:'',schoolClass:'',committee:'',bio:'',contacts:''}
   ],
   committees: [
     {id:'media',name:'СМИ',description:'Информационное сопровождение школьной жизни, новости и публикации.',chair:'Влад Пинчук'},
@@ -29,7 +29,7 @@ window.GOROD_DEFAULTS = {
     homeTitle:'Ученическое самоуправление «Город ЧУДЕС»',
     joinOpen:false,
     joinDescription:'Запись в совет сейчас закрыта. Когда организатор откроет набор, здесь появится анкета для желающих присоединиться.',
-    homeText:'«Город ЧУДЕС» — команда активных, творческих и инициативных учеников второго корпуса МБОУ СОШ №12. Мы организуем мероприятия, воплощаем идеи, поддерживаем школьные инициативы и делаем школьную жизнь ярче и интереснее.',
+    homeText:'«Город ЧУДЕС» — команда активных, творческих и инициативных учеников первого и второго корпусов МБОУ СОШ №12. Мы организуем мероприятия, воплощаем идеи, поддерживаем школьные инициативы и делаем школьную жизнь ярче и интереснее.',
     motto:'Город ЧУДЕС начинается с нашей идеи',
     homeSectionTitle:'Идеи становятся делами',
     committeesTitle:'Наши направления',
