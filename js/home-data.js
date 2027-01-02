@@ -62,29 +62,52 @@ function storyCollections(){
 function storyVisitor(){
  try{let id=localStorage.getItem('gorod-chudes-story-visitor');if(!id){id=crypto.randomUUID?crypto.randomUUID():'visitor-'+Date.now()+'-'+Math.random().toString(36).slice(2);localStorage.setItem('gorod-chudes-story-visitor',id)}return id}catch{return 'visitor-'+Math.random().toString(36).slice(2)}
 }
-let storyLikes={};
+let storyLikes={},storyLikeCounts={},storyLikedIds=new Set();
 async function loadStoryLikes(){
  const ids=storyItems.map(s=>s.id).filter(Boolean);if(!ids.length)return;
- try{const cfg=window.GOROD_CONFIG,db=window.supabase?.createClient&&window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});if(!db)return;
- const {data,error}=await db.from('story_likes').select('story_id,visitor_id').in('story_id',ids);if(error)throw error;
- storyLikes={};(data||[]).forEach(row=>(storyLikes[row.story_id]||(storyLikes[row.story_id]=[])).push(row.visitor_id));updateStoryLikeUI();
+ try{
+  if(window.gorodApi?.configured){
+   const result=await window.gorodApi.getLikes(ids,storyVisitor());
+   storyLikeCounts=result.counts||{};storyLikedIds=new Set(result.likedIds||[]);
+   updateStoryLikeUI();
+   document.querySelectorAll('[data-story-like-count]').forEach(el=>{el.textContent=String(storyLikeCounts[el.dataset.storyLikeCount]||0)});
+   return;
+  }
+  const cfg=window.GOROD_CONFIG,db=window.supabase?.createClient&&window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});if(!db)return;
+  const {data,error}=await db.from('story_likes').select('story_id,visitor_id').in('story_id',ids);if(error)throw error;
+  storyLikes={};(data||[]).forEach(row=>(storyLikes[row.story_id]||(storyLikes[row.story_id]=[])).push(row.visitor_id));updateStoryLikeUI();
  }catch(e){console.warn('Лайки Stories недоступны:',e.message)}
 }
 function updateStoryLikeUI(){
  const s=storyItems[storyIndex],button=$('storyLikeButton'),count=$('storyLikeCount');if(!s||!button||!count)return;
- const likes=storyLikes[s.id]||[],liked=likes.includes(storyVisitor());
- button.classList.toggle('is-liked',liked);button.setAttribute('aria-pressed',String(liked));count.textContent=String(likes.length);
+ const likes=storyLikes[s.id]||[];
+ const liked=window.gorodApi?.configured?storyLikedIds.has(s.id):likes.includes(storyVisitor());
+ const total=window.gorodApi?.configured?(storyLikeCounts[s.id]||0):likes.length;
+ button.classList.toggle('is-liked',liked);button.setAttribute('aria-pressed',String(liked));count.textContent=String(total);
  const heart=button.querySelector('.story-heart-icon');if(heart)heart.classList.toggle('is-liked',liked);
 }
 async function toggleStoryLike(){
  const s=storyItems[storyIndex];if(!s)return;
+ const visitor=storyVisitor(),button=$('storyLikeButton');
+ if(window.gorodApi?.configured){
+  if(button)button.disabled=true;
+  try{
+   const result=await window.gorodApi.toggleLike(s.id,visitor);
+   storyLikeCounts[s.id]=Number(result.count||0);
+   if(result.liked)storyLikedIds.add(s.id);else storyLikedIds.delete(s.id);
+   updateStoryLikeUI();
+   if(result.liked&&button){button.classList.remove('like-pop');void button.offsetWidth;button.classList.add('like-pop')}
+  }catch(e){console.warn('Не удалось поставить лайк:',e.message)}
+  finally{if(button)button.disabled=false}
+  return;
+ }
  const cfg=window.GOROD_CONFIG,db=window.supabase?.createClient&&window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});if(!db)return;
- const visitor=storyVisitor(),likes=storyLikes[s.id]||[],liked=likes.includes(visitor),button=$('storyLikeButton');button.disabled=true;
+ const likes=storyLikes[s.id]||[],liked=likes.includes(visitor);if(button)button.disabled=true;
  try{
   const result=liked?await db.from('story_likes').delete().eq('story_id',s.id).eq('visitor_id',visitor):await db.from('story_likes').insert({story_id:s.id,visitor_id:visitor});
   if(result.error)throw result.error;storyLikes[s.id]=liked?likes.filter(x=>x!==visitor):[...likes,visitor];updateStoryLikeUI();
-  if(!liked){button.classList.remove('like-pop');void button.offsetWidth;button.classList.add('like-pop')}
- }catch(e){console.warn('Не удалось поставить лайк:',e.message)}finally{button.disabled=false}
+  if(!liked&&button){button.classList.remove('like-pop');void button.offsetWidth;button.classList.add('like-pop')}
+ }catch(e){console.warn('Не удалось поставить лайк:',e.message)}finally{if(button)button.disabled=false}
 }
 function renderStories(stories){
  storyItems=[...stories];const groups=storyCollections(),root=$('storiesRail'),section=root?.closest('.stories-section');if(!root)return;
