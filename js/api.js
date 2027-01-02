@@ -18,6 +18,15 @@
       return result;
     },
     get(path) { return this.request(path); },
-    post(path, body) { return this.request(path, { method: 'POST', body }); }
+    post(path, body) { return this.request(path, { method: 'POST', body }); },
+    put(path, body) { return this.request(path, { method: 'PUT', body }); },
+    patch(path, body) { return this.request(path, { method: 'PATCH', body }); },
+    delete(path) { return this.request(path, { method: 'DELETE' }); },
+    upload(path, file, folder) {
+      const body = new FormData();
+      body.append('file', file, file.name);
+      body.append('folder', folder || 'uploads');
+      return this.request(path, { method: 'POST', body });
+    }
   });
 })();
