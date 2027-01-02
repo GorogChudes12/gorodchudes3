@@ -161,6 +161,16 @@ async function handle(request, env) {
   }
   const user = await admin(request,env);
   if (path.startsWith("/api/admin/") && !user) return fail("Требуется вход администратора.",401);
+  if (path === "/api/admin/users" && request.method === "POST") {
+    const body = await request.json().catch(() => null);
+    const username=String(body?.username||"").trim(), fullName=String(body?.full_name||"").trim(), password=String(body?.password||"");
+    if (!/^[a-zA-Z0-9_-]{3,32}$/.test(username) || fullName.length<2 || fullName.length>120 || password.length<12 || password.length>200) return fail("Проверьте логин, имя и пароль. Пароль должен содержать не менее 12 символов.");
+    const salt=randomToken(), hash=await passwordHash(password,salt), now=Math.floor(Date.now()/1000);
+    try {
+      await env.DB.prepare("INSERT INTO admin_users(username,full_name,password_hash,password_salt,is_active,created_at,updated_at) VALUES(?,?,?,?,1,?,?)").bind(username,fullName,hash,salt,now,now).run();
+      return json({ok:true});
+    } catch { return fail("Такой логин уже существует.",409); }
+  }
   if (path === "/api/admin/content" && request.method === "PUT") {
     const data = await request.json().catch(() => null);
     if (!data || typeof data !== "object" || Array.isArray(data)) return fail("Некорректные данные.");
