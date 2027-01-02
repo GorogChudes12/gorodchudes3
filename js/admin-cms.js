@@ -571,7 +571,7 @@
 
 
   function trackPublicPageVisit() {
-    if (!supabase || $('adminLogin') || $('adminWorkspace')) return;
+    if ((!supabase&&!window.GOROD_API?.configured) || $('adminLogin') || $('adminWorkspace')) return;
     try {
       let visitorId = sessionStorage.getItem('gorod-chudes-visit-session');
       if (!visitorId) {
@@ -584,7 +584,8 @@
         sessionStorage.setItem('gorod-chudes-visit-session', visitorId);
       }
       const pagePath = (location.pathname || '/').slice(0, 200);
-      supabase.from('site_visits').insert({ visitor_id: visitorId, page_path: pagePath })
+      if(window.GOROD_API?.configured)window.GOROD_API.post('/api/analytics/visit',{visitor_id:visitorId,page_path:pagePath}).catch(error=>console.warn('Не удалось записать посещение:',error.message));
+      else supabase.from('site_visits').insert({ visitor_id: visitorId, page_path: pagePath })
         .then(({ error }) => { if (error) console.warn('Не удалось записать посещение:', error.message); });
     } catch (error) {
       console.warn('Аналитика посещаемости недоступна:', error);
@@ -596,9 +597,27 @@
     const summary = $('analyticsSummary');
     const daily = $('analyticsDaily');
     const pages = $('analyticsPages');
-    if (!supabase || !summary || !daily || !pages) return;
+    if ((!supabase&&!window.GOROD_API?.configured) || !summary || !daily || !pages) return;
     if (status) status.textContent = 'Загружаем статистику…';
     try {
+      if(window.GOROD_API?.configured) {
+        const result=await window.GOROD_API.get('/api/admin/analytics');
+        summary.innerHTML=[
+          ['Всего просмотров',result.total||0],
+          ['Просмотров за 30 дней',result.recent||0],
+          ['Сессий за 30 дней',result.sessions||0]
+        ].map(([label,value])=>'<div class="analytics-stat"><b>'+Number(value).toLocaleString('ru-RU')+'</b><span>'+label+'</span></div>').join('');
+        const dayMap=new Map();
+        for(let offset=6;offset>=0;offset--){const date=new Date();date.setHours(0,0,0,0);date.setDate(date.getDate()-offset);dayMap.set(date.toISOString().slice(0,10),0);}
+        (result.daily||[]).forEach(row=>{if(dayMap.has(row.day))dayMap.set(row.day,Number(row.count)||0);});
+        const maxDay=Math.max(1,...dayMap.values());
+        daily.innerHTML='<h3>Посещения за 7 дней</h3><div class="analytics-bars">'+[...dayMap.entries()].map(([key,value])=>{const label=new Date(key+'T12:00:00').toLocaleDateString('ru-RU',{day:'2-digit',month:'short'});return '<div class="analytics-bar-item"><span>'+value+'</span><i style="height:'+Math.max(4,value/maxDay*100)+'%"></i><small>'+label+'</small></div>';}).join('')+'</div>';
+        const pageNames={'index.html':'Главная','ideas.html':'Предложить идею','projects.html':'Проекты','team.html':'Команда','faq.html':'FAQ'};
+        const pageLabel=path=>{const leaf=String(path||'').split('/').filter(Boolean).pop()||'index.html';return pageNames[leaf]||String(path||'').replace(/[<>&"]/g,'');};
+        pages.innerHTML='<h3>Популярные страницы · 30 дней</h3>'+((result.pages||[]).length?(result.pages||[]).slice(0,6).map(row=>'<div class="analytics-page-row"><span>'+pageLabel(row.page_path)+'</span><b>'+Number(row.count||0)+'</b></div>').join(''):'<p class="admin-help">Пока нет посещений.</p>');
+        if(status)status.textContent='Обновлено: '+new Date().toLocaleString('ru-RU')+'. Уникальные посетители считаются по анонимным сессиям браузера.';
+        return;
+      }
       const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
       const [allResult, recentResult] = await Promise.all([
         supabase.from('site_visits').select('id', { count: 'exact', head: true }),
@@ -646,7 +665,6 @@
       if (status) status.textContent = 'Не удалось загрузить аналитику: ' + (error.message || 'ошибка доступа');
     }
   }
-
   function initGalleryLightbox() {
     if (document.body.dataset.galleryLightboxReady === '1') return;
     document.body.dataset.galleryLightboxReady = '1';
