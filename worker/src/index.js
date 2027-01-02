@@ -336,7 +336,11 @@ export default {
         const required = ["members", "committees", "projects", "gallery", "albums", "stories", "settings"];
         if (!data || required.some(key => !(key in data))) return withCors(json({ error: "Неполная структура данных сайта" }, 400), request, env);
         if (JSON.stringify(data).length > 2_000_000) return withCors(json({ error: "Данные сайта слишком большие" }, 413), request, env);
+        const previousManifest = await readManifest(env, true);
         const commit = await writeManifest(data, env, admin);
+        const currentStoryIds = new Set((data.stories || []).map(story => String(story.id)));
+        const removedStoryIds = (previousManifest.stories || []).map(story => String(story.id)).filter(storyId => !currentStoryIds.has(storyId));
+        for (const storyId of removedStoryIds) await env.DB.prepare("DELETE FROM story_likes WHERE story_id = ?").bind(storyId).run();
         await env.DB.prepare("INSERT INTO admin_activity (id, username, action, details, created_at) VALUES (?, ?, ?, ?, ?)")
           .bind(id(), admin.username, "update_content", "Обновлены публичные данные сайта", new Date().toISOString()).run();
         let adminPush = null, visitorPush = null;
