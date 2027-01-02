@@ -56,7 +56,7 @@
       let hash = ''; digest.forEach(byte => hash += byte.toString(16).padStart(2, '0'));
       return request('/api/admin/media', {
         method: 'POST',
-        headers: { 'content-type': file.type, 'x-file-name': file.name, 'x-file-sha256': hash },
+        headers: { 'content-type': file.type, 'x-file-name': file.name, 'x-file-sha256': hash, 'x-file-size': String(file.size) },
         body: file
       });
     },
