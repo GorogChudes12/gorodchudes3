@@ -145,7 +145,7 @@
     }
   }
   function watchRemoteData() {
-    if (!supabase) return;
+    if (!supabase || window.GOROD_API?.configured) return;
     supabase.channel('gorod-chudes-content')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'site_content', filter: 'id=eq.1' }, payload => {
         if (payload.new && payload.new.data) {
