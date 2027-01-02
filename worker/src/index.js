@@ -392,14 +392,34 @@ async function handle(request, env) {
   }
   if (path === "/api/admin/analytics" && request.method === "GET") {
     const since=Math.floor(Date.now()/1000)-30*86400;
-    const [total,recent,sessions,daily,pages]=await Promise.all([
+    const sinceDay=new Date(since*1000).toISOString().slice(0,10);
+    const [total,recent,sessions,daily,pages,legacyTotal,legacyRecent,legacySessions,legacyDaily,legacyPages]=await Promise.all([
       env.DB.prepare("SELECT COUNT(*) AS count FROM site_visits").first(),
       env.DB.prepare("SELECT COUNT(*) AS count FROM site_visits WHERE visited_at>=?").bind(since).first(),
       env.DB.prepare("SELECT COUNT(DISTINCT visitor_id) AS count FROM site_visits WHERE visited_at>=?").bind(since).first(),
       env.DB.prepare("SELECT date(visited_at,'unixepoch') AS day,COUNT(*) AS count FROM site_visits WHERE visited_at>=? GROUP BY day ORDER BY day DESC LIMIT 30").bind(since).all(),
-      env.DB.prepare("SELECT page_path,COUNT(*) AS count FROM site_visits WHERE visited_at>=? GROUP BY page_path ORDER BY count DESC LIMIT 20").bind(since).all()
+      env.DB.prepare("SELECT page_path,COUNT(*) AS count FROM site_visits WHERE visited_at>=? GROUP BY page_path ORDER BY count DESC LIMIT 20").bind(since).all(),
+      env.DB.prepare("SELECT COALESCE(SUM(views),0) AS count FROM legacy_site_visit_summary WHERE page_path='__all__'").first(),
+      env.DB.prepare("SELECT COALESCE(SUM(views),0) AS count FROM legacy_site_visit_summary WHERE page_path='__all__' AND day>=?").bind(sinceDay).first(),
+      env.DB.prepare("SELECT COALESCE(SUM(unique_sessions),0) AS count FROM legacy_site_visit_summary WHERE page_path='__all__' AND day>=?").bind(sinceDay).first(),
+      env.DB.prepare("SELECT day,views AS count FROM legacy_site_visit_summary WHERE page_path='__all__' AND day>=? ORDER BY day DESC LIMIT 30").bind(sinceDay).all(),
+      env.DB.prepare("SELECT page_path,SUM(views) AS count FROM legacy_site_visit_summary WHERE page_path<>'__all__' AND day>=? GROUP BY page_path ORDER BY count DESC LIMIT 20").bind(sinceDay).all()
     ]);
-    return json({total:total?.count||0,recent:recent?.count||0,sessions:sessions?.count||0,daily:daily.results||[],pages:pages.results||[]});
+    const dailyMap=new Map();
+    for(const row of legacyDaily.results||[])dailyMap.set(row.day,Number(row.count)||0);
+    for(const row of daily.results||[])dailyMap.set(row.day,(dailyMap.get(row.day)||0)+(Number(row.count)||0));
+    const pageMap=new Map();
+    for(const row of legacyPages.results||[])pageMap.set(row.page_path,Number(row.count)||0);
+    for(const row of pages.results||[])pageMap.set(row.page_path,(pageMap.get(row.page_path)||0)+(Number(row.count)||0));
+    const combinedDaily=[...dailyMap.entries()].map(([day,count])=>({day,count})).sort((a,b)=>b.day.localeCompare(a.day)).slice(0,30);
+    const combinedPages=[...pageMap.entries()].map(([page_path,count])=>({page_path,count})).sort((a,b)=>b.count-a.count).slice(0,20);
+    return json({
+      total:(total?.count||0)+(legacyTotal?.count||0),
+      recent:(recent?.count||0)+(legacyRecent?.count||0),
+      sessions:(sessions?.count||0)+(legacySessions?.count||0),
+      daily:combinedDaily,
+      pages:combinedPages
+    });
   }
   return fail("Маршрут не найден.",404);
 }
