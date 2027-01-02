@@ -898,7 +898,8 @@
           const siteRoot=window.location.pathname.split('/').filter(Boolean)[0]||'gorodchudes3';
           const marker='/'+siteRoot+'/uploads/';
           const index=url.pathname.indexOf(marker);
-          if(url.hostname==='gorogchudes12.github.io'&&index>=0)paths.add(decodeURIComponent(url.pathname.slice(index+1)));
+          const uploadsIndex=url.pathname.indexOf('/uploads/');
+          if(url.hostname==='gorogchudes12.github.io'&&index>=0&&uploadsIndex>=0)paths.add(decodeURIComponent(url.pathname.slice(uploadsIndex+1)));
         } catch {}
       } else if(Array.isArray(value)) value.forEach(item=>collectWorkerMediaPaths(item,paths));
       else if(value&&typeof value==='object') Object.values(value).forEach(item=>collectWorkerMediaPaths(item,paths));
