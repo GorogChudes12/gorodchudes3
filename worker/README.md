@@ -11,6 +11,7 @@ Worker — серверная точка для чтения и изменени
 - `POST /api/admin/users` — добавление второго администратора авторизованным администратором.
 - `GET/PUT /api/admin/content` — чтение актуального контента для админки и публикация изменений в GitHub.
 - `POST /api/admin/upload` — загрузка изображений до 8 МБ и MP4/WebM до 20 МБ в GitHub.
+- `POST /api/admin/migrate-storage-media` — однократное копирование старых публичных файлов из Supabase Storage в GitHub с заменой URL в контенте. Допускаются только файлы из `site-images/uploads/`; лимит 8 МБ на файл и 40 МБ на пакет.
 - `POST /api/admin/push-subscription` — регистрация push-устройства администратора.
 - `POST /api/admin/notifications/change` и `/broadcast` — уведомления другому администратору и посетителям.
 - `POST /api/ideas/push-subscription` — регистрация уведомления автору идеи; уведомления о новой идее и её одобрении отправляются Worker автоматически.
