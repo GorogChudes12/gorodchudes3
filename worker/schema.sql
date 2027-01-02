@@ -77,3 +77,10 @@ CREATE TABLE IF NOT EXISTS auth_attempts (
   attempted_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_auth_attempts_ip_time ON auth_attempts(ip_address, attempted_at DESC);
+
+CREATE TABLE IF NOT EXISTS idea_rate_limits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ip_address TEXT NOT NULL,
+  submitted_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_idea_rate_limits_ip_time ON idea_rate_limits(ip_address, submitted_at DESC);
