@@ -1039,7 +1039,8 @@
         const nextStatus=b.dataset.ideaStatus,ideaId=b.dataset.ideaId;
         b.disabled=true;
         try{
-          if(workerMode)await window.GOROD_API.patch('/api/admin/ideas/'+encodeURIComponent(ideaId),{status:nextStatus});
+          let workerPatchResult=null;
+          if(workerMode)workerPatchResult=await window.GOROD_API.patch('/api/admin/ideas/'+encodeURIComponent(ideaId),{status:nextStatus});
           else{
             const {error}=await supabase.from('idea_submissions').update({status:nextStatus}).eq('id',ideaId);
             if(error)throw error;
@@ -1056,8 +1057,13 @@
               console.warn('Не удалось отправить уведомление автору:',pushError);
               notify('Идея одобрена и опубликована, но уведомление автору не отправлено.');
             }
-          }else if(nextStatus==='approved'&&workerMode)notify('Идея одобрена и опубликована. Push-уведомление автору будет подключено отдельным этапом.');
-          else notify('Статус идеи обновлён.');
+          }else if(nextStatus==='approved'&&workerMode){
+            const push=workerPatchResult?.notification||{};
+            if((push.sent||0)>0)notify('Идея одобрена и опубликована. Автору отправлено push-уведомление.');
+            else if(push.subscribed===false)notify('Идея одобрена и опубликована. Автор не включил push-уведомления.');
+            else if(push.error)notify('Идея одобрена и опубликована, но уведомление не отправлено: '+push.error);
+            else notify('Идея одобрена и опубликована.');
+          } else notify('Статус идеи обновлён.');
           await loadIdeas();
         }catch(error){notify('Не удалось изменить статус идеи: '+(error.message||'ошибка'));b.disabled=false;}
       });
