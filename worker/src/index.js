@@ -115,7 +115,8 @@ function safeFileName(name) {
 async function uploadFile(request, env) {
   const form = await request.formData();
   const file = form.get("file");
-  const folder = String(form.get("folder") || "uploads").replace(/[^a-zA-Z0-9/_-]/g,"").replace(/^\/+|\/+$/g,"");
+  const folder = String(form.get("folder") || "uploads").replace(/^\/+|\/+$/g,"");
+  if (!/^uploads(?:\/[a-zA-Z0-9_-]+)*$/.test(folder)) return fail("Недопустимая папка для загрузки.");
   if (!(file instanceof File)) return fail("Файл не получен.");
   const video = file.type === "video/mp4" || file.type === "video/webm";
   if (!(file.type.startsWith("image/") || video)) return fail("Поддерживаются изображения, MP4 и WebM.");
