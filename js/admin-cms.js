@@ -905,7 +905,25 @@
       const {data:ideas,error}=await supabase.from('idea_submissions').select('*').order('created_at',{ascending:false});
       if(error){root.innerHTML='<p class="admin-help">Не удалось загрузить идеи. Проверьте SQL-политики Supabase.</p>';console.error(error);return;}
       root.innerHTML=ideas.length?ideas.map(i=>`<article class="idea-admin-item"><div class="idea-admin-top"><b>${esc(i.name)} ${i.school_class?`· ${esc(i.school_class)}`:''}</b><span class="idea-category">${i.category==='website'?'Идея для сайта':'Идея для школы'}</span><span class="idea-status idea-status-${esc(i.status)}">${i.status==='pending'?'На рассмотрении':i.status==='approved'?'Одобрена':'Отклонена'}</span></div><p>${esc(i.message)}</p><small>${new Date(i.created_at).toLocaleString('ru-RU')}</small><div class="idea-admin-actions">${i.status!=='approved'?`<button type="button" data-idea-status="approved" data-idea-id="${i.id}">Одобрить</button>`:''}${i.status!=='rejected'?`<button type="button" data-idea-status="rejected" data-idea-id="${i.id}">Отклонить</button>`:''}<button type="button" class="delete-link" data-idea-delete="${i.id}">Удалить</button></div></article>`).join(''):'<p class="admin-help">Пока никто не предложил идею.</p>';
-      root.querySelectorAll('[data-idea-status]').forEach(b=>b.onclick=async()=>{const {error}=await supabase.from('idea_submissions').update({status:b.dataset.ideaStatus}).eq('id',b.dataset.ideaId);if(error){notify('Не удалось изменить статус идеи: '+error.message);return;}notify('Статус идеи обновлён.');loadIdeas();});
+      root.querySelectorAll('[data-idea-status]').forEach(b=>b.onclick=async()=>{
+        const nextStatus=b.dataset.ideaStatus,ideaId=b.dataset.ideaId;
+        const {error}=await supabase.from('idea_submissions').update({status:nextStatus}).eq('id',ideaId);
+        if(error){notify('Не удалось изменить статус идеи: '+error.message);return;}
+        if(nextStatus==='approved'){
+          notify('Идея одобрена. Отправляем автору уведомление…');
+          try{
+            const {data:pushResult,error:pushError}=await supabase.functions.invoke('send-idea-approval',{body:{idea_id:ideaId}});
+            if(pushError)throw pushError;
+            if(pushResult?.sent)notify('Идея одобрена и опубликована. Автору отправлено push-уведомление.');
+            else if(pushResult?.subscribed===false)notify('Идея одобрена и опубликована. Автор не включил уведомления.');
+            else notify('Идея одобрена и опубликована.');
+          }catch(pushError){
+            console.warn('Не удалось отправить уведомление автору:',pushError);
+            notify('Идея одобрена и опубликована, но уведомление автору не отправлено.');
+          }
+        }else notify('Статус идеи обновлён.');
+        loadIdeas();
+      });
       root.querySelectorAll('[data-idea-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Удалить предложение?'))return;const {error}=await supabase.from('idea_submissions').delete().eq('id',b.dataset.ideaDelete);if(error){notify('Не удалось удалить идею: '+error.message);return;}loadIdeas();});
     }
     const storyFile=$('storyFile');
