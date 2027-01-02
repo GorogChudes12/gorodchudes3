@@ -70,3 +70,15 @@ CREATE TABLE IF NOT EXISTS api_rate_limits (
 
 CREATE INDEX IF NOT EXISTS idx_api_rate_limits_window
   ON api_rate_limits(window_start);
+
+-- Aggregated historical analytics migrated without exposing visitor identifiers.
+CREATE TABLE IF NOT EXISTS legacy_site_visit_summary (
+  day TEXT NOT NULL,
+  page_path TEXT NOT NULL,
+  views INTEGER NOT NULL DEFAULT 0,
+  unique_sessions INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, page_path)
+);
+
+CREATE INDEX IF NOT EXISTS idx_legacy_site_visit_summary_day
+  ON legacy_site_visit_summary(day);
