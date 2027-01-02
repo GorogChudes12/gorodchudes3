@@ -8,9 +8,9 @@ This repository is public and uses GitHub Pages. Git records every upload and de
 
 - **GitHub**: source code and a small public content manifest (members, committees, projects, album/story metadata and site text). The Worker updates this JSON through GitHub's API. The GitHub token stays in Worker secrets.
 - **Cloudflare R2**: uploaded public media (photos and videos). The Worker streams uploads into R2 and deletes the actual object when it is no longer referenced. R2 has no internet egress charge on its current free tier, and the published free allowance is 10 GB-month, 1 million Class A operations and 10 million Class B operations per month.
-- **Cloudflare D1**: private ideas/moderation, admin records, push-subscription metadata if needed, likes and analytics. Pending ideas and visitor data must never be committed to this public repository.
+- **Cloudflare D1**: private ideas/moderation, admin sessions and audit records, likes and analytics. Push subscription records stay in Supabase because Supabase is retained only for push delivery. Pending ideas and visitor data must never be committed to this public repository.
 - **Cloudflare Worker**: public read API, authenticated admin API, upload/delete orchestration, validation, reference checks and cleanup.
-- **Supabase**: temporarily retained for existing push delivery only while notification migration is tested. Existing data/auth/storage are not switched off during staging.
+- **Supabase**: push subscriptions and push delivery only in the target preview architecture. Worker admin login is independent of Supabase Auth. Production data, auth and storage remain untouched until the user explicitly approves the main-site migration.
 
 ## Free-tier guardrails
 
@@ -28,4 +28,4 @@ This repository is public and uses GitHub Pages. Git records every upload and de
 5. If manifest update fails, the Worker deletes the newly uploaded R2 object.
 6. On record deletion, Worker removes the manifest reference and deletes an R2 object only when no remaining content record references it.
 
-This preserves the admin workflow while allowing deleted media to actually release object storage, unlike Git history. The Worker also deduplicates uploads by SHA-256 and enforces an 6 GB project-level R2 cap, leaving headroom below the published 10 GB-month free allowance, leaving 4 GB-month of headroom for any other R2 use in the same account.
+This preserves the admin workflow while allowing deleted media to actually release object storage, unlike Git history. The Worker also deduplicates uploads by SHA-256 and enforces a 6 GB project-level R2 cap. This leaves 4 GB-month of the published 10 GB-month free allowance for any other R2 use in the same account.
