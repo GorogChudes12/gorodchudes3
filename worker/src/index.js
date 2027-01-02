@@ -282,7 +282,7 @@ export default {
         try { admins = JSON.parse(env.ADMIN_USERS_JSON || "[]"); } catch {}
         const admin = admins.find(item => item.username === username);
         if (!admin || !(await verifyProof(proof, username, nonce, admin))) return withCors(json({ error: "Неверный логин или пароль" }, 401), request, env);
-        if (!env.SESSION_SECRET) return withCors(json({ error: "Сервер авторизации ещё не настроен" }, 503), request, env);
+        if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) return withCors(json({ error: "Сервер авторизации ещё не настроен" }, 503), request, env);
         const session = await issueSession(admin, env);
         await env.DB.prepare("INSERT INTO admin_sessions (token_id, username, expires_at, created_at) VALUES (?, ?, ?, ?)")
           .bind(session.jti, admin.username, session.expires, new Date().toISOString()).run();
