@@ -41,7 +41,7 @@ Deno.serve(async req => {
       profileName = String(body.full_name || "Администратор").replace(/[<>]/g, "").slice(0, 100);
       if (!/^[0-9a-f-]{36}$/i.test(actorId)) return new Response("Invalid actor", { status: 400, headers: cors });
     } else {
-      const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+      const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
       if (!token) return new Response("Unauthorized", {status:401,headers:cors});
       const {data:{user},error:userError} = await client.auth.getUser(token);
       if (userError || !user) return new Response("Unauthorized", {status:401,headers:cors});
