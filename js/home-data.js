@@ -19,7 +19,7 @@ function render(data){
   ? allMembers.filter(m=>m.campus==='first').concat(firstLeaders.filter(p=>!allMembers.some(m=>m.id===p.id||m.name===p.name)))
   : allMembers.filter(m=>m.campus!=='first');
  const committees=allCommittees,projects=Array.isArray(data.projects)?data.projects:[],gallery=Array.isArray(data.gallery)?data.gallery:[],albums=Array.isArray(data.albums)?data.albums:[],stories=Array.isArray(data.stories)?data.stories:[];
- if($('homeText')&&data.settings?.homeText)$('homeText').textContent=data.settings.homeText;
+ if($('homeText')&&data.settings?.homeText)$('homeText').textContent=data.settings.homeText.replace(/второго корпуса/gi,'первого и второго корпусов');
  $('committeeCount').textContent=committees.length+' '+plural(committees.length,'комитет','комитета','комитетов');
  document.querySelectorAll('[data-team-campus]').forEach(b=>{b.classList.toggle('is-active',b.dataset.teamCampus===selectedTeamCampus);b.setAttribute('aria-pressed',String(b.dataset.teamCampus===selectedTeamCampus))});
  document.querySelectorAll('[data-committee-campus]').forEach(b=>{b.classList.toggle('is-active',b.dataset.committeeCampus===selectedCommitteeCampus);b.setAttribute('aria-pressed',String(b.dataset.committeeCampus===selectedCommitteeCampus))});
