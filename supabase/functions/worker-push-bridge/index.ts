@@ -151,8 +151,6 @@ Deno.serve(async request => {
       const { data: profile, error: profileError } = await client.from("admin_profiles").select("user_id,full_name").eq("username", username).maybeSingle();
       if (profileError) throw profileError;
       if (!profile) return json({ error: "Admin profile not found." }, 404);
-      const { error: logError } = await client.from("admin_activity_log").insert({ actor_user_id: profile.user_id, action: actionText, details });
-      if (logError) throw logError;
       const { data: subs, error } = await client.from("admin_push_subscriptions").select("endpoint,p256dh,auth").neq("admin_user_id", profile.user_id);
       if (error) throw error;
       const result = await deliver(client, subs || [], {
@@ -160,7 +158,7 @@ Deno.serve(async request => {
         body: "Администратор " + profile.full_name + ": " + actionText + (details ? " · " + details : ""),
         url: "https://gorogchudes12.github.io/gorodchudes3/admin.html"
       }, "admin_push_subscriptions");
-      return json({ ...result, logged: true });
+      return json(result);
     }
 
     if (action === "broadcast") {
