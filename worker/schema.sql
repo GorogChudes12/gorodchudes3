@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS broadcasts (
   title TEXT NOT NULL,
   message TEXT NOT NULL,
   url TEXT NOT NULL DEFAULT './',
+  sent INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0,
+  removed INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   created_by TEXT NOT NULL
 );
