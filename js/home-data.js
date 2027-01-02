@@ -6,14 +6,29 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const parseDate=v=>{const m=String(v||'').match(/^(\d{2})\.(\d{2})\.(\d{4})$/);return m?new Date(+m[3],+m[2]-1,+m[1],23,59,59):null};
 function eventState(p){const s=String(p.status||'').toLocaleLowerCase('ru');if(/заверш|прош[её]л|архив/.test(s))return'past';if(/актив|ид[её]т|проводится|в работе/.test(s))return'active';const d=parseDate(p.date);if(d&&d<new Date())return'past';return'upcoming'}
 function plural(n,a,b,c){const x=n%10,y=n%100;return x===1&&y!==11?a:x>=2&&x<=4&&(y<12||y>14)?b:c}
-let galleryItems=[],storyItems=[],storyTimer=null,storyIndex=0;\nlet selectedTeamCampus='second',selectedCommitteeCampus='second';
+let galleryItems=[],storyItems=[],storyTimer=null,storyIndex=0;
+let selectedTeamCampus='second',selectedCommitteeCampus='second';
+let selectedTeamCampus='second',selectedCommitteeCampus='second';
 function render(data){
- const committees=Array.isArray(data.committees)?data.committees:[],members=Array.isArray(data.members)?data.members:[],projects=Array.isArray(data.projects)?data.projects:[],gallery=Array.isArray(data.gallery)?data.gallery:[],albums=Array.isArray(data.albums)?data.albums:[],stories=Array.isArray(data.stories)?data.stories:[];
+ const allCommittees=Array.isArray(data.committees)?data.committees:[];
+ const allMembers=Array.isArray(data.members)?data.members:[];
+ const firstLeaders=[
+  {id:'first-chair-varvara',name:'Праздникова Варвара',role:'Председатель ученического самоуправления',kind:'Председатель',schoolClass:'9 «Б»',campus:'first'},
+  {id:'first-deputy-lyubov',name:'Кислова Любовь',role:'Заместитель председателя',kind:'Заместитель председателя',schoolClass:'8 «А»',campus:'first'}
+ ];
+ const members=selectedTeamCampus==='first'
+  ? allMembers.filter(m=>m.campus==='first').concat(firstLeaders.filter(p=>!allMembers.some(m=>m.id===p.id||m.name===p.name)))
+  : allMembers.filter(m=>m.campus!=='first');
+ const committees=allCommittees,projects=Array.isArray(data.projects)?data.projects:[],gallery=Array.isArray(data.gallery)?data.gallery:[],albums=Array.isArray(data.albums)?data.albums:[],stories=Array.isArray(data.stories)?data.stories:[];
  if($('homeText')&&data.settings?.homeText)$('homeText').textContent=data.settings.homeText;
- $('committeeCount').textContent=committees.length+' '+plural(committees.length,'комитет','комитета','комитетов');\n document.querySelectorAll('[data-team-campus]').forEach(b=>{b.classList.toggle('is-active',b.dataset.teamCampus===selectedTeamCampus);b.setAttribute('aria-pressed',String(b.dataset.teamCampus===selectedTeamCampus))});\n document.querySelectorAll('[data-committee-campus]').forEach(b=>{b.classList.toggle('is-active',b.dataset.committeeCampus===selectedCommitteeCampus);b.setAttribute('aria-pressed',String(b.dataset.committeeCampus===selectedCommitteeCampus))});
+ $('committeeCount').textContent=committees.length+' '+plural(committees.length,'комитет','комитета','комитетов');
+ document.querySelectorAll('[data-team-campus]').forEach(b=>{b.classList.toggle('is-active',b.dataset.teamCampus===selectedTeamCampus);b.setAttribute('aria-pressed',String(b.dataset.teamCampus===selectedTeamCampus))});
+ document.querySelectorAll('[data-committee-campus]').forEach(b=>{b.classList.toggle('is-active',b.dataset.committeeCampus===selectedCommitteeCampus);b.setAttribute('aria-pressed',String(b.dataset.committeeCampus===selectedCommitteeCampus))});
+ document.querySelectorAll('[data-team-campus]').forEach(b=>{b.classList.toggle('is-active',b.dataset.teamCampus===selectedTeamCampus);b.setAttribute('aria-pressed',String(b.dataset.teamCampus===selectedTeamCampus))});
+ document.querySelectorAll('[data-committee-campus]').forEach(b=>{b.classList.toggle('is-active',b.dataset.committeeCampus===selectedCommitteeCampus);b.setAttribute('aria-pressed',String(b.dataset.committeeCampus===selectedCommitteeCampus))});
  $('memberCount').textContent=members.length+' '+plural(members.length,'лидер','лидера','лидеров');
  $('eventCount').textContent=projects.length+' '+plural(projects.length,'событие','события','событий');
- $('committeeGrid').innerHTML=committees.length?committees.map((c,i)=>'<article class="committee-dashboard-card"><div class="committee-card-top"></div><h3>'+esc(c.name)+'</h3><p>'+esc(c.description||'Работаем над инициативами и школьными проектами.')+'</p><div class="committee-card-bottom"><span>ПРЕДСЕДАТЕЛЬ</span><b>'+esc(c.chair||'Не указан')+'</b></div></article>').join(''):'<p class="empty-state">Комитеты пока не добавлены.</p>';
+ $('committeeGrid').innerHTML=committees.length?committees.map((c,i)=>'<article class="committee-dashboard-card"><div class="committee-card-top"></div><h3>'+esc(c.name)+'</h3><p>'+esc(c.description||'Работаем над инициативами и школьными проектами.')+'</p>'+(selectedCommitteeCampus==='first'?'':'<div class="committee-card-bottom"><span>ПРЕДСЕДАТЕЛЬ</span><b>'+esc(c.chair||'Не указан')+'</b></div>')+'</article>').join(''):'<p class="empty-state">Комитеты пока не добавлены.</p>';
  const order=selectedTeamCampus==='first'?['Председатель','Заместитель председателя']:['Наставник','Куратор','Председатель','Заместитель председателя'],leadership=order.flatMap(r=>members.filter(m=>(m.kind||'Участник')===r)),others=members.filter(m=>!order.includes(m.kind||'Участник'));
  const card=(m,featured=false)=>'<article class="member-card '+(featured?'member-card-featured':'')+'"><span class="member-role">'+esc(m.role||m.kind||'Участник')+'</span><h3>'+esc(m.name)+'</h3><div class="member-details">'+(m.schoolClass?'<span>'+esc(m.schoolClass)+'</span>':'')+(m.committee?'<span>'+esc(m.committee)+'</span>':'')+'</div>'+((m.quote||m.bio)?'<blockquote class="member-quote"><span>“</span><p>'+esc(m.quote||m.bio)+'</p></blockquote>':'')+'</article>';
  let team='';if(leadership.length)team+='<div class="leadership-grid">'+leadership.map(m=>card(m,true)).join('')+'</div>';if(others.length)team+='<div class="team-subheading"><span>АКТИВ И УЧАСТНИКИ</span><b>'+others.length+'</b></div><div class="members-grid">'+others.map(m=>card(m)).join('')+'</div>';
