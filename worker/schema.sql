@@ -84,3 +84,11 @@ CREATE TABLE IF NOT EXISTS auth_challenges (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_auth_challenges_expiry ON auth_challenges(expires_at);
+
+CREATE TABLE IF NOT EXISTS media_assets (
+  object_key TEXT PRIMARY KEY,
+  size_bytes INTEGER NOT NULL,
+  content_type TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_media_assets_created ON media_assets(created_at);
