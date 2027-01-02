@@ -7,7 +7,7 @@ self.addEventListener('push', event => {
     icon: './assets/logo.png',
     badge: './assets/logo.png',
     data: { url: payload.url || './ideas.html' },
-    tag: 'gorod-chudes-idea-approval',
+    tag: payload.id || ('gorod-chudes-' + Date.now()),
     renotify: true
   }));
 });
