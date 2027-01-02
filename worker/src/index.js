@@ -166,6 +166,7 @@ async function handle(request, env) {
     const row = await env.DB.prepare("SELECT username,password_hash,password_salt,full_name FROM admin_users WHERE username=? COLLATE NOCASE AND is_active=1").bind(username).first();
     if (!row || (await passwordHash(password,row.password_salt)) !== row.password_hash) return fail("Неверный логин или пароль.", 401);
     const token = randomToken(), now = Math.floor(Date.now()/1000);
+    await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at<=?").bind(now).run();
     await env.DB.prepare("INSERT INTO admin_sessions(token_hash,username,expires_at,created_at) VALUES(?,?,?,?)").bind(await sha256(token),row.username,now+SESSION_TTL,now).run();
     return json({ ok:true, username:row.username, full_name:row.full_name },200,{"set-cookie":"gorod_admin="+token+"; Path=/; HttpOnly; Secure; SameSite=None; Max-Age="+SESSION_TTL});
   }
@@ -180,6 +181,17 @@ async function handle(request, env) {
   }
   const user = await admin(request,env);
   if (path.startsWith("/api/admin/") && !user) return fail("Требуется вход администратора.",401);
+  if (path === "/api/admin/password" && request.method === "PUT") {
+    const body = await request.json().catch(() => null);
+    const oldPassword = String(body?.old_password || "");
+    const newPassword = String(body?.new_password || "");
+    if (newPassword.length < 12 || newPassword.length > 200) return fail("Новый пароль должен содержать от 12 до 200 символов.");
+    const row = await env.DB.prepare("SELECT password_hash,password_salt FROM admin_users WHERE username=? COLLATE NOCASE AND is_active=1").bind(user.username).first();
+    if (!row || (await passwordHash(oldPassword,row.password_salt)) !== row.password_hash) return fail("Текущий пароль указан неверно.",401);
+    const salt = randomToken(), hash = await passwordHash(newPassword,salt);
+    await env.DB.prepare("UPDATE admin_users SET password_hash=?,password_salt=?,updated_at=? WHERE username=? COLLATE NOCASE").bind(hash,salt,Math.floor(Date.now()/1000),user.username).run();
+    return json({ok:true});
+  }
   if (path === "/api/admin/users" && request.method === "POST") {
     const body = await request.json().catch(() => null);
     const username=String(body?.username||"").trim(), fullName=String(body?.full_name||"").trim(), password=String(body?.password||"");
