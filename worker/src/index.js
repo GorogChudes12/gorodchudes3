@@ -423,6 +423,20 @@ export default {
         }
         return withCors(json({ key, url: new URL("/media/" + key, request.url).href, ok: true, deduplicated }), request, env);
       }
+      if (request.method === "POST" && path === "/api/admin/cleanup-media") {
+        const manifest = await readManifest(env, true);
+        const serialized = JSON.stringify(manifest);
+        const assets = await env.DB.prepare("SELECT object_key,size_bytes FROM media_assets").all();
+        let deleted = 0, bytes = 0;
+        for (const asset of (assets.results || [])) {
+          if (serialized.includes("/media/" + asset.object_key)) continue;
+          await env.MEDIA.delete(asset.object_key);
+          await env.DB.prepare("DELETE FROM media_assets WHERE object_key = ?").bind(asset.object_key).run();
+          deleted++;
+          bytes += Number(asset.size_bytes || 0);
+        }
+        return withCors(json({ ok: true, deleted, bytes }), request, env);
+      }
       if (request.method === "DELETE" && path.startsWith("/api/admin/media/")) {
         const key = decodeURIComponent(path.slice("/api/admin/media/".length));
         if (await mediaIsReferenced(key, env)) return withCors(json({ error: "Сначала уберите файл из всех материалов сайта" }, 409), request, env);
