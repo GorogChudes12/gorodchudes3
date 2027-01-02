@@ -229,6 +229,50 @@ export default {
           .bind(id(), admin.username, "update_content", "Обновлены публичные данные сайта", new Date().toISOString()).run();
         return withCors(json({ ok: true, commit }), request, env);
       }
+      if (request.method === "POST" && path === "/api/admin/migrate-media") {
+        const manifest = await readManifest(env);
+        const sourceHost = "https://zbiuqqggfiyjmkpbxoes.supabase.co/storage/v1/object/public/site-images/";
+        const found = new Set();
+        const scan = value => {
+          if (typeof value === "string" && value.startsWith(sourceHost)) found.add(value);
+          else if (Array.isArray(value)) value.forEach(scan);
+          else if (value && typeof value === "object") Object.values(value).forEach(scan);
+        };
+        scan(manifest);
+        const replacements = new Map(), created = [];
+        let totalBytes = 0;
+        try {
+          for (const source of found) {
+            const response = await fetch(source);
+            if (!response.ok) throw new Error("Не удалось получить старый файл: HTTP " + response.status);
+            const type = (response.headers.get("content-type") || "").split(";")[0].toLowerCase();
+            const isImage = ALLOWED_IMAGE_TYPES.has(type), isVideo = ALLOWED_VIDEO_TYPES.has(type);
+            const length = Number(response.headers.get("content-length") || 0);
+            if ((!isImage && !isVideo) || (length && length > (isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES))) {
+              throw new Error("Файл не подходит для переноса или превышает лимит: " + source.split("/").pop());
+            }
+            const originalName = source.split("/").pop().split("?")[0];
+            const ext = type.split("/")[1].replace("jpeg", "jpg");
+            const key = "uploads/migrated/" + id() + "-" + safeName(originalName.replace(/\.[^.]+$/, "")) + "." + ext;
+            await env.MEDIA.put(key, response.body, { httpMetadata: { contentType: type }, customMetadata: { migratedFrom: "supabase-storage" } });
+            created.push(key);
+            totalBytes += length;
+            replacements.set(source, new URL("/media/" + key, request.url).href);
+          }
+          const replace = value => {
+            if (typeof value === "string") return replacements.get(value) || value;
+            if (Array.isArray(value)) return value.map(replace);
+            if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, replace(child)]));
+            return value;
+          };
+          const updated = replace(manifest);
+          const commit = await writeManifest(updated, env, admin);
+          return withCors(json({ ok: true, files: replacements.size, bytes: totalBytes, commit }), request, env);
+        } catch (error) {
+          await Promise.all(created.map(key => env.MEDIA.delete(key).catch(() => {})));
+          throw error;
+        }
+      }
       if (request.method === "POST" && path === "/api/admin/media") {
         const type = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
         const filename = safeName(request.headers.get("x-file-name") || "upload");
