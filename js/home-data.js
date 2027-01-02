@@ -9,7 +9,7 @@ function plural(n,a,b,c){const x=n%10,y=n%100;return x===1&&y!==11?a:x>=2&&x<=4&
 let galleryItems=[],storyItems=[],storyTimer=null,storyIndex=0;
 let selectedTeamCampus='second',selectedCommitteeCampus='second';
 function render(data){
- const allCommittees=Array.isArray(data.committees)?data.committees:[];
+ const allCommittees=Array.isArray(window.GOROD_DEFAULTS?.committees)?window.GOROD_DEFAULTS.committees:[];
  const allMembers=Array.isArray(data.members)?data.members:[];
  const firstLeaders=[
   {id:'first-chair-varvara',name:'Праздникова Варвара',role:'Председатель ученического самоуправления',kind:'Председатель',schoolClass:'9 «Б»',campus:'first'},
