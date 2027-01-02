@@ -867,6 +867,8 @@
         await showAdminGreeting(sessionData.session.user);
         initAdmin();
       } catch (loginError) {
+        if (api?.configured) api.logout();
+        if (supabase) await supabase.auth.signOut();
         error.textContent = loginError?.message || 'Не удалось войти. Проверьте логин и пароль.';
         error.hidden = false;
       } finally {
