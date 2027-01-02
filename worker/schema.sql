@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS ideas (
   category TEXT NOT NULL CHECK (category IN ('school', 'website')),
   message TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  author_notification_sent_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
