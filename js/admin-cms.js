@@ -97,25 +97,27 @@
     }
     notify(message + ' Изменения опубликованы для всех посетителей.');
     lastSavedData = clone(data);
-    try {
-      const sessionResult = await supabase.auth.getSession();
-      if (sessionResult.data.session && shouldNotifyAdmin) {
-        const action = String(message || 'изменил данные сайта').replace(/[.!]+$/,'').slice(0,120);
-        const { error: adminPushError } = await supabase.functions.invoke('notify-admin-change', {
-          body: { action, details: isNewStory ? 'Опубликована новая история' : 'Изменён контент сайта' }
-        });
-        if (adminPushError) console.warn('Admin activity notification was not sent:', adminPushError.message);
-      }
-      if (sessionResult.data.session && shouldNotifySubscribers) {
-        const isStory = isNewStory || /история опубликована/i.test(message);
-        const { error: pushError } = await supabase.functions.invoke('send-notifications', { body: {
-          title: isStory ? 'Новая история в «Городе ЧУДЕС»' : 'Обновление сайта «Город ЧУДЕС»',
-          message: isStory ? 'Загляни посмотреть новую историю!' : 'На сайте появились новости и обновления.',
-          url: isStory ? './#stories' : './'
-        }});
-        if (pushError) console.warn('Visitor push notification was not sent:', pushError.message);
-      }
-    } catch (pushError) { console.warn('Push notification setup is incomplete:', pushError); }
+    if (!api?.configured) {
+      try {
+        const sessionResult = await supabase.auth.getSession();
+        if (sessionResult.data.session && shouldNotifyAdmin) {
+          const action = String(message || 'изменил данные сайта').replace(/[.!]+$/,'').slice(0,120);
+          const { error: adminPushError } = await supabase.functions.invoke('notify-admin-change', {
+            body: { action, details: isNewStory ? 'Опубликована новая история' : 'Изменён контент сайта' }
+          });
+          if (adminPushError) console.warn('Admin activity notification was not sent:', adminPushError.message);
+        }
+        if (sessionResult.data.session && shouldNotifySubscribers) {
+          const isStory = isNewStory || /история опубликована/i.test(message);
+          const { error: pushError } = await supabase.functions.invoke('send-notifications', { body: {
+            title: isStory ? 'Новая история в «Городе ЧУДЕС»' : 'Обновление сайта «Город ЧУДЕС»',
+            message: isStory ? 'Загляни посмотреть новую историю!' : 'На сайте появились новости и обновления.',
+            url: isStory ? './#stories' : './'
+          }});
+          if (pushError) console.warn('Visitor push notification was not sent:', pushError.message);
+        }
+      } catch (pushError) { console.warn('Push notification setup is incomplete:', pushError); }
+    }
     return true;
   }
   async function loadRemoteData() {
