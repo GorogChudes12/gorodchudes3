@@ -2,7 +2,7 @@ name: Deploy GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, migration/github-storage-2027]
   workflow_dispatch:
 
 permissions:
