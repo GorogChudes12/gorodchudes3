@@ -205,7 +205,7 @@
   let activeMemoryId=null;
   let storyAutoCloseTimer=null;
   let storyAutoCloseRemaining=5000,storyAutoCloseStartedAt=0,storyHoldActive=false,storyHoldWasPlaying=false;
-  let storyLikes={};
+  let storyLikes={},storyLikeCounts={},storyLikedIds=new Set();
   let storyVisitorId='';
   function getStoryVisitorId(){
     if(storyVisitorId)return storyVisitorId;
@@ -221,18 +221,28 @@
     const stories=sortedStories(),story=stories[activeStoryIndex],button=$('storyLikeButton'),count=$('storyLikeCount');
     if(!story||!button||!count)return;
     const likes=storyLikes[story.id]||[];
-    const liked=likes.includes(getStoryVisitorId());
+    const liked=api?.configured?storyLikedIds.has(story.id):likes.includes(getStoryVisitorId());
+    const total=api?.configured?(storyLikeCounts[story.id]||0):likes.length;
     button.classList.toggle('is-liked',liked);
     const heart=button.querySelector('.story-heart-icon');
     if(heart)heart.classList.toggle('is-liked',liked);
     button.setAttribute('aria-pressed',String(liked));
-    count.textContent=String(likes.length);
-    button.disabled=!supabase;
+    count.textContent=String(total);
+    button.disabled=!(api?.configured||supabase);
   }
   async function loadStoryLikes(){
-    if(!supabase)return;
     const ids=sortedStories().map(s=>s.id).filter(Boolean);
     if(!ids.length)return;
+    if(api?.configured){
+      try{
+        const result=await api.getLikes(ids,getStoryVisitorId());
+        storyLikeCounts=result.counts||{};storyLikedIds=new Set(result.likedIds||[]);
+        updateStoryLikeUI();
+        document.querySelectorAll('[data-story-like-count]').forEach(el=>{el.textContent=String(storyLikeCounts[el.dataset.storyLikeCount]||0);});
+      }catch(error){console.warn('Не удалось загрузить лайки историй:',error.message);}
+      return;
+    }
+    if(!supabase)return;
     const {data:rows,error}=await supabase.from('story_likes').select('story_id,visitor_id').in('story_id',ids);
     if(error){console.warn('Не удалось загрузить лайки историй:',error.message);return;}
     storyLikes={};
@@ -241,10 +251,23 @@
     document.querySelectorAll('[data-story-like-count]').forEach(el=>{el.textContent=String((storyLikes[el.dataset.storyLikeCount]||[]).length);});
   }
   async function toggleStoryLike(){
-    const story=sortedStories()[activeStoryIndex];if(!story||!supabase)return;
-    const visitor=getStoryVisitorId(),likes=storyLikes[story.id]||[];
-    const alreadyLiked=likes.includes(visitor);
-    const button=$('storyLikeButton');if(button)button.disabled=true;
+    const story=sortedStories()[activeStoryIndex];if(!story)return;
+    const visitor=getStoryVisitorId(),button=$('storyLikeButton');
+    if(api?.configured){
+      if(button)button.disabled=true;
+      try{
+        const result=await api.toggleLike(story.id,visitor);
+        storyLikeCounts[story.id]=Number(result.count||0);
+        if(result.liked)storyLikedIds.add(story.id);else storyLikedIds.delete(story.id);
+        updateStoryLikeUI();
+        if(result.liked&&button){button.classList.remove('like-pop');void button.offsetWidth;button.classList.add('like-pop');}
+      }catch(error){console.warn('Story like error:',error.message);}
+      finally{if(button)button.disabled=false;}
+      return;
+    }
+    if(!supabase)return;
+    const likes=storyLikes[story.id]||[],alreadyLiked=likes.includes(visitor);
+    if(button)button.disabled=true;
     const result=alreadyLiked
       ?await supabase.from('story_likes').delete().eq('story_id',story.id).eq('visitor_id',visitor)
       :await supabase.from('story_likes').insert({story_id:story.id,visitor_id:visitor});
