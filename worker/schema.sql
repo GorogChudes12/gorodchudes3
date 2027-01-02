@@ -1,0 +1,60 @@
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS admin_users (
+  username TEXT PRIMARY KEY COLLATE NOCASE,
+  full_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  password_salt TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash TEXT PRIMARY KEY,
+  username TEXT NOT NULL COLLATE NOCASE,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  FOREIGN KEY (username) REFERENCES admin_users(username) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires
+  ON admin_sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS ideas (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  school_class TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL CHECK (category IN ('school', 'website')),
+  message TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'approved', 'rejected')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ideas_status_created
+  ON ideas(status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS story_likes (
+  story_id TEXT NOT NULL,
+  visitor_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (story_id, visitor_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_story_likes_story
+  ON story_likes(story_id);
+
+CREATE TABLE IF NOT EXISTS site_visits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  visitor_id TEXT NOT NULL,
+  page_path TEXT NOT NULL,
+  visited_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_site_visits_date
+  ON site_visits(visited_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_site_visits_visitor
+  ON site_visits(visitor_id, visited_at DESC);
