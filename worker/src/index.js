@@ -320,8 +320,8 @@ export default {
         await env.DB.prepare("INSERT INTO admin_activity (id, username, action, details, created_at) VALUES (?, ?, ?, ?, ?)")
           .bind(id(), admin.username, "update_content", "Обновлены публичные данные сайта", new Date().toISOString()).run();
         let adminPush = null, visitorPush = null;
-        if (admin.supabaseUserId) {
-          try { adminPush = await callSupabaseFunction("notify-admin-change", { actor_user_id: admin.supabaseUserId, full_name: admin.fullName, action: "изменил контент сайта", details: "Опубликованы изменения на сайте" }, env); }
+        if (notification.notifyAdmin && admin.supabaseUserId) {
+          try { adminPush = await callSupabaseFunction("notify-admin-change", { actor_user_id: admin.supabaseUserId, full_name: admin.fullName, action: String(notification.action || "изменил контент сайта").slice(0, 120), details: String(notification.details || "Опубликованы изменения на сайте").slice(0, 240) }, env); }
           catch (pushError) { adminPush = { error: pushError.message }; console.warn("Admin activity push was not sent:", pushError.message); }
         }
         if (notification.sendSubscribers) {
