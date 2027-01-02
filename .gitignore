@@ -1,0 +1,8 @@
+# Local Cloudflare Worker configuration and secrets
+worker/wrangler.toml
+worker/.dev.vars
+worker/node_modules/
+node_modules/
+.env
+.env.*
+!.env.example
