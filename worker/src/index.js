@@ -68,7 +68,9 @@ async function rateLimited(request, env, action, limit, windowSeconds) {
   return (row?.request_count||0)>limit;
 }
 async function admin(request, env) {
-  const token = cookie(request, "gorod_admin");
+  const authorization=request.headers.get("Authorization")||"";
+  const bearer=authorization.match(/^Bearer\\s+([a-f0-9]{64})$/i);
+  const token = bearer?.[1] || cookie(request, "gorod_admin");
   if (!token) return null;
   const tokenHash = await sha256(token);
   const row = await env.DB.prepare(
@@ -197,10 +199,12 @@ async function handle(request, env) {
     const token = randomToken(), now = Math.floor(Date.now()/1000);
     await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at<=?").bind(now).run();
     await env.DB.prepare("INSERT INTO admin_sessions(token_hash,username,expires_at,created_at) VALUES(?,?,?,?)").bind(await sha256(token),row.username,now+SESSION_TTL,now).run();
-    return json({ ok:true, username:row.username, full_name:row.full_name },200,{"set-cookie":"gorod_admin="+token+"; Path=/; HttpOnly; Secure; SameSite=None; Max-Age="+SESSION_TTL});
+    return json({ ok:true, username:row.username, full_name:row.full_name, access_token:token });
   }
   if (path === "/api/admin/logout" && request.method === "POST") {
-    const token = cookie(request,"gorod_admin");
+    const authorization=request.headers.get("Authorization")||"";
+    const bearer=authorization.match(/^Bearer\\s+([a-f0-9]{64})$/i);
+    const token=bearer?.[1]||cookie(request,"gorod_admin");
     if (token) await env.DB.prepare("DELETE FROM admin_sessions WHERE token_hash=?").bind(await sha256(token)).run();
     return json({ok:true},200,{"set-cookie":"gorod_admin=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0"});
   }
