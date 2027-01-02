@@ -178,3 +178,10 @@
 - В `js/admin-cms.js` переключены на Worker также лайки Stories и резервная форма отправки идей; Worker-режим больше не обращается к старой таблице `story_likes` или `idea_submissions` из этих сценариев.
 - Supabase Realtime-подписка на `site_content` отключается в Worker-режиме. Старые Supabase-вызовы остаются только в ветках обратной совместимости, когда `apiBaseUrl` пуст.
 - `loadRemoteData()` в админке использует защищённый `GET /api/admin/content`, чтобы получить актуальные данные без публичного кэша.
+
+### Дополнительная работа: отделение админских push-подписок от Supabase Auth
+
+- В `admin_push_subscriptions` добавлено поле `admin_username`; пять существующих подписок сопоставлены с логином `DemyanTrish`. Поле `admin_user_id` стало nullable, чтобы новые Worker-подписки не требовали Supabase Auth UUID.
+- Старый `register_admin_push_subscription` сохранён для обратной совместимости, но теперь тоже записывает `admin_username` после проверки `auth.uid()` и `admin_users`.
+- Worker bridge версии 4 регистрирует подписку по логину администратора и отправляет уведомление другим логинам через `admin_username`. Он больше не читает `admin_profiles` и не зависит от Supabase Auth.
+- Проверено: 5 существующих подписок, 0 строк без `admin_username`; старые строки сохранили `admin_user_id`, новые Worker-строки могут обходиться без него.
