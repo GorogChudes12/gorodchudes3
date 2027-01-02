@@ -29,10 +29,14 @@
         applicationServerKey: decodeKey(VAPID_PUBLIC_KEY)
       });
     }
-    const {error} = await client.functions.invoke('register-idea-push', {
-      body: {idea_id: ideaId, subscription: subscription.toJSON()}
-    });
-    if (error) throw error;
+    if(window.GOROD_API?.configured) {
+      await window.GOROD_API.post('/api/ideas/push-subscription',{idea_id:ideaId,subscription:subscription.toJSON()});
+    } else {
+      const {error} = await client.functions.invoke('register-idea-push', {
+        body: {idea_id: ideaId, subscription: subscription.toJSON()}
+      });
+      if (error) throw error;
+    }
     return true;
   }
   async function loadApprovedIdeas() {
@@ -107,7 +111,7 @@
         if (wantsPush) {
           try {
             const permission = permissionPromise ? await permissionPromise : (('Notification' in window) ? Notification.permission : 'unsupported');
-            if (permission === 'granted' && client && !window.GOROD_API?.configured) pushReady = await registerAuthorPush(createdIdea.idea_id);
+            if (permission === 'granted' && (client || window.GOROD_API?.configured)) pushReady = await registerAuthorPush(createdIdea.idea_id);
           } catch (pushError) {
             console.warn('Could not register idea approval notification:', pushError);
           }
