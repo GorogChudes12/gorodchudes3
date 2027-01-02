@@ -25,7 +25,7 @@ function cors(request, env) {
     "access-control-allow-origin": origin,
     "access-control-allow-credentials": "true",
     "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-    "access-control-allow-headers": "content-type,x-setup-secret",
+    "access-control-allow-headers": "content-type,authorization,x-setup-secret",
     "vary": "Origin"
   } : {};
 }
