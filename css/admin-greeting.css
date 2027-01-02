@@ -57,3 +57,64 @@ body.admin-page .admin-greeting.is-intro[hidden]{display:none!important}
  body.admin-page .admin-greeting.is-intro .admin-greeting-orb{width:75vw;height:75vw;right:-12%;bottom:-12%}
  body.admin-page .admin-greeting.is-intro.is-night .admin-greeting-orb{width:100px;height:100px;right:13%;top:24%}
 }
+
+
+/* Edge-to-edge welcome screen, composed like the supplied banking-app reference */
+body.admin-page .admin-greeting.is-intro{
+  display:block!important;
+  position:fixed!important;inset:0!important;
+  width:100%!important;height:100%!important;height:100dvh!important;
+  min-height:100%!important;max-width:none!important;
+  margin:0!important;padding:0!important;
+  overflow:hidden!important;border:0!important;border-radius:0!important;
+  text-align:left!important;box-shadow:none!important;
+  opacity:1;transition:opacity .32s ease!important;
+}
+body.admin-page .admin-greeting.is-intro .admin-greeting-brand{
+  position:absolute;z-index:3;top:7.5%;left:50%;
+  transform:translateX(-50%);display:flex;align-items:center;
+  justify-content:center;gap:12px;white-space:nowrap;
+  font-size:clamp(13px,1.3vw,17px);letter-spacing:.02em;
+}
+body.admin-page .admin-greeting.is-intro .admin-greeting-brand img{
+  width:clamp(34px,4vw,48px);height:clamp(34px,4vw,48px);
+}
+body.admin-page .admin-greeting.is-intro .admin-greeting-copy{
+  position:absolute;z-index:3;top:20%;left:50%;
+  transform:translateX(-50%);width:min(88%,760px);
+  text-align:center;
+}
+body.admin-page .admin-greeting.is-intro .admin-greeting-kicker{display:none}
+body.admin-page .admin-greeting.is-intro .admin-greeting-copy h2{
+  margin:0;font-size:clamp(30px,4.4vw,56px);
+  line-height:1.2;font-weight:500;letter-spacing:-.035em;
+  text-shadow:0 2px 18px rgba(30,34,40,.12);
+}
+body.admin-page .admin-greeting.is-intro .admin-greeting-copy h2 strong{font-weight:750}
+body.admin-page .admin-greeting.is-intro .admin-greeting-orb{
+  width:min(48vw,560px);height:min(48vw,560px);
+  right:auto;left:8%;top:auto;bottom:-27%;
+}
+body.admin-page .admin-greeting.is-intro.is-night{
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%,rgba(255,255,255,.9) 99%,transparent),
+    radial-gradient(1.5px 1.5px at 28% 42%,rgba(255,255,255,.8) 99%,transparent),
+    radial-gradient(1px 1px at 73% 26%,rgba(255,255,255,.9) 99%,transparent),
+    radial-gradient(1.5px 1.5px at 86% 54%,rgba(255,255,255,.8) 99%,transparent),
+    radial-gradient(1px 1px at 57% 13%,rgba(255,255,255,.7) 99%,transparent),
+    radial-gradient(ellipse at 75% 100%,#394c70 0%,transparent 48%),
+    linear-gradient(145deg,#102b2b 0%,#1d3448 55%,#343b5c 100%)!important;
+}
+body.admin-page .admin-greeting.is-intro.is-night .admin-greeting-orb{
+  left:auto;right:13%;top:33%;bottom:auto;
+  width:clamp(64px,8vw,100px);height:clamp(64px,8vw,100px);
+}
+body.admin-page .admin-greeting.is-intro.is-leaving{opacity:0;pointer-events:none}
+@media(max-width:600px){
+ body.admin-page .admin-greeting.is-intro .admin-greeting-brand{top:8%;gap:9px;font-size:13px}
+ body.admin-page .admin-greeting.is-intro .admin-greeting-brand img{width:32px;height:32px}
+ body.admin-page .admin-greeting.is-intro .admin-greeting-copy{top:21%;width:90%}
+ body.admin-page .admin-greeting.is-intro .admin-greeting-copy h2{font-size:clamp(27px,7.5vw,39px)}
+ body.admin-page .admin-greeting.is-intro .admin-greeting-orb{width:90vw;height:90vw;left:-12%;bottom:-12%}
+ body.admin-page .admin-greeting.is-intro.is-night .admin-greeting-orb{width:68px;height:68px;left:auto;right:13%;top:34%;bottom:auto}
+}
