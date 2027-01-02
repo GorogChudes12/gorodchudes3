@@ -463,6 +463,67 @@ export default {
         const result = await callSupabaseFunction("register-idea-push", { idea_id: ideaId, subscription: sub }, env);
         return withCors(json({ ok: true, registered: !!result.registered }), request, env);
       }
+      if (request.method === "GET" && path === "/api/admin/backup") {
+        const [ideas, likes, visits, broadcasts, activity, media] = await Promise.all([
+          env.DB.prepare("SELECT * FROM ideas ORDER BY created_at DESC LIMIT 10000").all(),
+          env.DB.prepare("SELECT * FROM story_likes ORDER BY created_at DESC LIMIT 50000").all(),
+          env.DB.prepare("SELECT * FROM site_visits ORDER BY visited_at DESC LIMIT 50000").all(),
+          env.DB.prepare("SELECT * FROM broadcasts ORDER BY created_at DESC LIMIT 1000").all(),
+          env.DB.prepare("SELECT * FROM admin_activity ORDER BY created_at DESC LIMIT 5000").all(),
+          env.DB.prepare("SELECT object_key,size_bytes,content_type,created_at FROM media_assets ORDER BY created_at DESC LIMIT 20000").all()
+        ]);
+        return withCors(json({
+          version: 2, exported_at: new Date().toISOString(), content: await readManifest(env, true),
+          private: {
+            ideas: ideas.results || [], story_likes: likes.results || [], site_visits: visits.results || [],
+            broadcasts: broadcasts.results || [], admin_activity: activity.results || []
+          },
+          media: media.results || []
+        }), request, env);
+      }
+      if (request.method === "POST" && path === "/api/admin/restore") {
+        const backup = await request.json();
+        const content = backup?.version === 2 ? backup.content : backup;
+        const required = ["members", "committees", "projects", "gallery", "albums", "stories", "settings"];
+        if (!content || required.some(key => !(key in content))) return withCors(json({ error: "Файл резервной копии не распознан" }, 400), request, env);
+        const keys = new Set();
+        const scanMedia = value => {
+          if (typeof value === "string") {
+            const matches = value.matchAll(/\\/media\\/([a-zA-Z0-9/_-]+\\.(?:jpg|jpeg|png|webp|gif|mp4|webm))/ig);
+            for (const match of matches) keys.add(match[1]);
+          } else if (Array.isArray(value)) value.forEach(scanMedia);
+          else if (value && typeof value === "object") Object.values(value).forEach(scanMedia);
+        };
+        scanMedia(content);
+        const missing = [];
+        for (const key of keys) if (!(await env.MEDIA.head(key))) missing.push(key);
+        if (missing.length) return withCors(json({ error: "В резервной копии есть ссылки на отсутствующие медиафайлы: " + missing.slice(0, 5).join(", ") + (missing.length > 5 ? " и другие" : "") + ". Файлы не входят в JSON-резервную копию." }, 409), request, env);
+        await writeManifest(content, env, admin);
+        if (backup?.version === 2 && backup.private) {
+          const p = backup.private;
+          const statements = [
+            env.DB.prepare("DELETE FROM ideas"), env.DB.prepare("DELETE FROM story_likes"),
+            env.DB.prepare("DELETE FROM site_visits"), env.DB.prepare("DELETE FROM broadcasts"),
+            env.DB.prepare("DELETE FROM admin_activity")
+          ];
+          await env.DB.batch(statements);
+          const inserts = [];
+          for (const item of (p.ideas || [])) inserts.push(env.DB.prepare("INSERT OR REPLACE INTO ideas (id,name,school_class,category,message,status,author_notification_sent_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)")
+            .bind(item.id,item.name,item.school_class||"",item.category==="website"?"website":"school",item.message||"",["pending","approved","rejected"].includes(item.status)?item.status:"pending",item.author_notification_sent_at||null,item.created_at||new Date().toISOString(),item.updated_at||item.created_at||new Date().toISOString()));
+          for (const item of (p.story_likes || [])) inserts.push(env.DB.prepare("INSERT OR REPLACE INTO story_likes (story_id,visitor_id,created_at) VALUES (?,?,?)")
+            .bind(item.story_id,item.visitor_id,item.created_at||new Date().toISOString()));
+          for (const item of (p.site_visits || [])) inserts.push(env.DB.prepare("INSERT OR REPLACE INTO site_visits (id,source_id,visitor_id,page_path,visited_at) VALUES (?,?,?,?,?)")
+            .bind(item.id,item.source_id||null,item.visitor_id,item.page_path||"/",item.visited_at||new Date().toISOString()));
+          for (const item of (p.broadcasts || [])) inserts.push(env.DB.prepare("INSERT OR REPLACE INTO broadcasts (id,title,message,url,sent,failed,removed,created_at,created_by) VALUES (?,?,?,?,?,?,?,?,?)")
+            .bind(item.id,item.title,item.message,item.url||"./",Number(item.sent||0),Number(item.failed||0),Number(item.removed||0),item.created_at||new Date().toISOString(),item.created_by||"backup"));
+          for (const item of (p.admin_activity || [])) inserts.push(env.DB.prepare("INSERT OR REPLACE INTO admin_activity (id,username,action,details,created_at) VALUES (?,?,?,?,?)")
+            .bind(item.id,item.username,item.action,item.details||"",item.created_at||new Date().toISOString()));
+          for (let i=0;i<inserts.length;i+=100) await env.DB.batch(inserts.slice(i,i+100));
+        }
+        await env.DB.prepare("INSERT INTO admin_activity (id,username,action,details,created_at) VALUES (?,?,?,?,?)")
+          .bind(id(),admin.username,"restore_backup","Восстановлена резервная копия",new Date().toISOString()).run();
+        return withCors(json({ ok: true, restoredPrivate: backup?.version === 2 }), request, env);
+      }
       if (request.method === "POST" && path === "/api/admin/migrate-private-data") {
         const [legacyIdeas, legacyLikes, legacyVisits, legacyContent] = await Promise.all([
           supabaseRest("/rest/v1/idea_submissions?select=id,name,school_class,category,message,status,created_at,author_notification_sent_at&order=created_at.asc&limit=10000", env),
