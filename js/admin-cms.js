@@ -3,6 +3,7 @@
   const KEY = 'gorod-chudes-cms-v3';
   const defaults = window.GOROD_DEFAULTS;
   const supabase = window.gorodSupabase || null;
+  const api = window.gorodApi || null;
   const clone = value => JSON.parse(JSON.stringify(value));
   function normalizeData(saved) {
     return {
@@ -27,6 +28,25 @@
   let data = readData();
   let lastSavedData = clone(data);
   function notify(message) { const el=$('adminNotice'); if(el){el.textContent=message;el.hidden=false;} }
+  function mediaKeys(value, found = new Set()) {
+    if (typeof value === 'string') {
+      const match = value.match(/\/media\/([a-zA-Z0-9/_-]+\.(?:jpg|jpeg|png|webp|gif|mp4|webm)(?:\?[^\s]*)?)/i);
+      if (match) found.add(decodeURIComponent(match[1].split('?')[0]));
+    } else if (Array.isArray(value)) value.forEach(item => mediaKeys(item, found));
+    else if (value && typeof value === 'object') Object.values(value).forEach(item => mediaKeys(item, found));
+    return found;
+  }
+  async function cleanupMedia(previous, next, mode) {
+    if (!api?.configured) return;
+    const before = mediaKeys(previous), after = mediaKeys(next);
+    const candidates = mode === 'saved'
+      ? [...before].filter(key => !after.has(key))
+      : [...after].filter(key => !before.has(key));
+    for (const key of candidates) {
+      try { await api.deleteMedia(key); }
+      catch (error) { console.warn('Не удалось очистить файл '+key+':', error.message); }
+    }
+  }
   function hasNonDeletionChanges(previous, next) {
     if (JSON.stringify(previous) === JSON.stringify(next)) return false;
     const collectionKeys = ['members','projects','gallery','albums','stories'];
@@ -53,17 +73,26 @@
       notify('Не удалось сохранить резервную копию в браузере. Проверьте свободное место.');
       return false;
     }
-    if (!supabase) { notify('Supabase не подключён: изменения сохранены только в этом браузере.'); return false; }
     try {
-      const remoteData = {...data};
-      delete remoteData.committees;
-      const { error } = await supabase.from('site_content').update({
-        data: remoteData, updated_at: new Date().toISOString()
-      }).eq('id', 1).select('id').single();
-      if (error) throw error;
+      if (api?.configured) {
+        await api.saveContent(data);
+        await cleanupMedia(previousData, data, 'saved');
+      } else {
+        if (!supabase) throw new Error('Сервер хранения не подключён.');
+        const remoteData = {...data};
+        delete remoteData.committees;
+        const { error } = await supabase.from('site_content').update({
+          data: remoteData, updated_at: new Date().toISOString()
+        }).eq('id', 1).select('id').single();
+        if (error) throw error;
+      }
     } catch (error) {
-      console.error('Supabase save error:', error);
-      notify('Не удалось сохранить изменения в общей базе: ' + (error?.message || 'проверьте подключение и повторите попытку.'));
+      console.error('Content save error:', error);
+      await cleanupMedia(previousData, data, 'failed');
+      data = previousData;
+      try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+      document.dispatchEvent(new Event('gorod-data-changed'));
+      notify('Не удалось опубликовать изменения: ' + (error?.message || 'проверьте подключение и повторите попытку.'));
       return false;
     }
     notify(message + ' Изменения опубликованы для всех посетителей.');
@@ -90,6 +119,13 @@
     return true;
   }
   async function loadRemoteData() {
+    if (api?.configured) {
+      const remote = await api.getContent();
+      data = normalizeData(remote);
+      lastSavedData = clone(data);
+      try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+      return;
+    }
     if (!supabase) return;
     const { data: row, error } = await supabase.from('site_content').select('data').eq('id', 1).maybeSingle();
     if (error) { console.warn('Не удалось загрузить данные Supabase:', error.message); return; }
@@ -100,6 +136,21 @@
     }
   }
   function watchRemoteData() {
+    if (api?.configured) {
+      window.setInterval(async () => {
+        if (document.visibilityState !== 'visible') return;
+        try {
+          const remote = normalizeData(await api.getContent());
+          if (JSON.stringify(remote) !== JSON.stringify(lastSavedData)) {
+            data = remote; lastSavedData = clone(remote);
+            try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+            document.dispatchEvent(new Event('gorod-data-changed'));
+            loadBroadcastHistory();
+          }
+        } catch (error) { console.warn('Не удалось обновить данные сайта:', error.message); }
+      }, 30000);
+      return;
+    }
     if (!supabase) return;
     supabase.channel('gorod-chudes-content')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'site_content', filter: 'id=eq.1' }, payload => {
