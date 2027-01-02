@@ -66,10 +66,15 @@ window.addEventListener('popstate',()=>{
 });
 async function load(){
   try{
-    const cfg=window.GOROD_CONFIG,db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});
-    const {data:row,error}=await db.from('site_content').select('data').eq('id',1).single();
-    if(error)throw error;
-    const data=row.data||{};albums=(Array.isArray(data.albums)?data.albums:[]).map(a=>({...a,photos:albumPhotos(a)}));projects=Array.isArray(data.projects)?data.projects:[];
+    let data;
+    if(window.gorodApi?.configured) data=await window.gorodApi.getContent();
+    else {
+      const cfg=window.GOROD_CONFIG,db=window.supabase.createClient(cfg.supabaseUrl,cfg.supabasePublishableKey,{auth:{persistSession:false}});
+      const {data:row,error}=await db.from('site_content').select('data').eq('id',1).single();
+      if(error)throw error;
+      data=row.data||{};
+    }
+    albums=(Array.isArray(data.albums)?data.albums:[]).map(a=>({...a,photos:albumPhotos(a)}));projects=Array.isArray(data.projects)?data.projects:[];
     const id=new URLSearchParams(location.search).get('album');
     const index=id?albums.findIndex(a=>String(a.id)===id):-1;
     if(index>=0)openAlbum(index,false);else renderAlbums();
