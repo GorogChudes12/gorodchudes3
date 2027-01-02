@@ -988,13 +988,17 @@
       button.textContent='Отправляем…';
       if(result)result.textContent='Выполняется рассылка…';
       try{
-        const {data:response,error}=await supabase.functions.invoke('send-notifications',{body:{title,message,url:targetUrl}});
-        if(error)throw error;
-        if(!response||typeof response.sent!=='number')throw new Error(response?.error||response?.message||'Сервер вернул неожиданный ответ.');
+        let response;
         if(api?.configured){
-          try{await api.saveBroadcast({title,message,url:targetUrl});await loadBroadcastHistory();}
-          catch(historyError){console.warn('Не удалось сохранить историю рассылки в новой базе:',historyError.message);}
+          const sent=await api.sendBroadcast({title,message,url:targetUrl});
+          response=sent.push||{};
+          await loadBroadcastHistory();
+        }else{
+          const {data:legacyResponse,error}=await supabase.functions.invoke('send-notifications',{body:{title,message,url:targetUrl}});
+          if(error)throw error;
+          response=legacyResponse;
         }
+        if(!response||typeof response.sent!=='number')throw new Error(response?.error||response?.message||'Сервер вернул неожиданный ответ.');
         const summary='Успешно отправлено: '+response.sent+'. Ошибок: '+(response.failed||0)+'. Удалено недействительных подписок: '+(response.removed||0)+'.';
         if(result)result.textContent=response.sent===0&&!response.failed?'Подписчиков пока нет. '+summary:summary;
         notify(response.sent>0?'Рассылка завершена. '+summary:'Рассылка обработана. '+summary);
