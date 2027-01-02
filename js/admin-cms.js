@@ -1283,14 +1283,38 @@
       const textInputs={homeSectionTitleInput:'homeSectionTitle',committeesTitleInput:'committeesTitle',galleryTitleInput:'galleryTitle',teamPageTitleInput:'teamPageTitle',teamPageTextInput:'teamPageText',projectsPageTitleInput:'projectsPageTitle',projectsPageTextInput:'projectsPageText'};
       Object.entries(textInputs).forEach(([id,key])=>{if($(id))data.settings[key]=val(id);});
       save('Тексты сайта обновлены.');};
-    $('exportData').onclick=()=>{
-      const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
-      const url=URL.createObjectURL(blob),a=document.createElement('a');
-      a.href=url;a.download='gorod-chudes-backup.json';
-      document.body.appendChild(a);a.click();a.remove();
-      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    $('exportData').onclick=async()=>{
+      try{
+        const backup=api?.configured?await api.getBackup():data;
+        const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+        const url=URL.createObjectURL(blob),a=document.createElement('a');
+        a.href=url;a.download='gorod-chudes-backup.json';
+        document.body.appendChild(a);a.click();a.remove();
+        window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+        notify(api?.configured?'Полная резервная копия сайта и приватных данных скачана. Медиафайлы хранятся отдельно.':'Резервная копия публичного контента скачана.');
+      }catch(error){notify('Не удалось создать резервную копию: '+(error.message||'ошибка сервера'));}
     };
-    $('importData').onchange=e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const d=JSON.parse(reader.result);if(!Array.isArray(d.members)||!Array.isArray(d.committees)||!Array.isArray(d.projects)||!Array.isArray(d.gallery)||!Array.isArray(d.albums||[])||!d.settings)throw Error();data=d;save('Резервная копия восстановлена.');renderAdmin();}catch{notify('Не удалось прочитать резервную копию: проверьте формат JSON.');}};reader.readAsText(file);};
+    $('importData').onchange=e=>{
+      const file=e.target.files[0];if(!file)return;
+      const reader=new FileReader();
+      reader.onload=async()=>{
+        try{
+          const backup=JSON.parse(reader.result);
+          const d=backup?.version===2?backup.content:backup;
+          if(!Array.isArray(d.members)||!Array.isArray(d.committees)||!Array.isArray(d.projects)||!Array.isArray(d.gallery)||!Array.isArray(d.albums||[])||!d.settings)throw Error();
+          if(!confirm('Восстановить резервную копию? Текущие данные будут заменены.'))return;
+          if(api?.configured){
+            const result=await api.restoreBackup(backup);
+            await loadRemoteData();render();
+            notify(result.restoredPrivate?'Полная резервная копия восстановлена. Медиафайлы не копировались.':'Публичный контент восстановлен. Приватные данные не изменялись.');
+          }else{
+            data=d;save('Резервная копия восстановлена.');renderAdmin();
+          }
+        }catch(error){notify('Не удалось восстановить резервную копию: '+(error.message||'проверьте формат JSON и наличие медиафайлов.'));}
+        finally{e.target.value='';}
+      };
+      reader.readAsText(file);
+    };
     $('resetData').onclick=async()=>{
       if(!confirm('Сбросить все изменения и восстановить исходное содержимое сайта?'))return;
       const previousData=clone(data),button=$('resetData');
