@@ -191,7 +191,7 @@ async function handle(request, env) {
     return json({idea_id:id,created_at:now},201);
   }
   if (path === "/api/ideas/approved" && request.method === "GET") {
-    const rows=await env.DB.prepare("SELECT id,name,school_class,category,message,created_at FROM ideas WHERE status='approved' ORDER BY created_at DESC LIMIT 60").all();
+    const rows=await env.DB.prepare("SELECT id,name,school_class,category,message,datetime(created_at,'unixepoch') AS created_at FROM ideas WHERE status='approved' ORDER BY created_at DESC LIMIT 60").all();
     return json(rows.results||[]);
   }
   if (path === "/api/admin/ideas" && request.method === "GET") {
