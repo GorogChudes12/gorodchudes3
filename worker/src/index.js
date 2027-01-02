@@ -1,7 +1,7 @@
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
-const MAX_MEDIA_BYTES = 8 * 1024 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 6 * 1024 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm"]);
 
@@ -192,7 +192,7 @@ async function putMedia(env, key, body, size, contentType, metadata = {}) {
     return true;
   }
   const usage = await env.DB.prepare("SELECT COALESCE(SUM(size_bytes), 0) AS bytes FROM media_assets").first();
-  if (Number(usage?.bytes || 0) + size > MAX_MEDIA_BYTES) throw new Error("Достигнут лимит хранилища проекта (8 ГБ). Удалите ненужные материалы.");
+  if (Number(usage?.bytes || 0) + size > MAX_MEDIA_BYTES) throw new Error("Достигнут лимит хранилища проекта (6 ГБ). Удалите ненужные материалы.");
   try {
     await env.MEDIA.put(key, body, { httpMetadata: { contentType }, customMetadata: metadata });
     await env.DB.prepare("INSERT INTO media_assets (object_key, size_bytes, content_type, created_at) VALUES (?, ?, ?, ?)")
