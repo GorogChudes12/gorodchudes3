@@ -118,3 +118,18 @@ body.admin-page .admin-greeting.is-intro.is-leaving{opacity:0;pointer-events:non
  body.admin-page .admin-greeting.is-intro .admin-greeting-orb{width:90vw;height:90vw;left:-12%;bottom:-12%}
  body.admin-page .admin-greeting.is-intro.is-night .admin-greeting-orb{width:68px;height:68px;left:auto;right:13%;top:34%;bottom:auto}
 }
+
+
+/* Real school photos for the full-screen time-of-day intro */
+body.admin-page .admin-greeting.is-intro{
+  background-size:cover!important;background-position:center 58%!important;
+  background-repeat:no-repeat!important;color:#fff!important;
+}
+body.admin-page .admin-greeting.is-intro .admin-greeting-orb,
+body.admin-page .admin-greeting.is-intro .admin-greeting-horizon{display:none!important}
+body.admin-page .admin-greeting.is-intro.is-morning{background-image:linear-gradient(180deg,rgba(24,35,62,.14),rgba(28,27,42,.12)),url('../assets/admin-greetings/greeting-morning.webp')!important}
+body.admin-page .admin-greeting.is-intro.is-day{background-image:linear-gradient(180deg,rgba(15,35,58,.12),rgba(12,28,44,.12)),url('../assets/admin-greetings/greeting-day.webp')!important}
+body.admin-page .admin-greeting.is-intro.is-evening{background-image:linear-gradient(180deg,rgba(40,20,43,.18),rgba(24,20,34,.18)),url('../assets/admin-greetings/greeting-evening.webp')!important}
+body.admin-page .admin-greeting.is-intro.is-night{background-image:linear-gradient(180deg,rgba(4,12,30,.12),rgba(4,12,30,.16)),url('../assets/admin-greetings/greeting-night.webp')!important}
+body.admin-page .admin-greeting.is-intro .admin-greeting-brand img{filter:brightness(0) invert(1)!important}
+body.admin-page .admin-greeting.is-intro .admin-greeting-copy h2{color:#fff!important;text-shadow:0 2px 18px rgba(0,0,0,.24)!important}
