@@ -898,7 +898,7 @@
         return {url:result.url,path:result.path||''};
       }
       if(!supabase)throw new Error('Хранилище недоступно. Обновите страницу и войдите в кабинет заново.');
-      const safeFolder=String(folder||'uploads').replace(/^\\/+|\\/+$/g,'');
+      const safeFolder=String(folder||'uploads').replace(/^\/+|\/+$/g,'');
       const path=safeFolder+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,9)+'-'+String(file.name||'file').replace(/[^a-zA-Z0-9._-]+/g,'-');
       const {error}=await supabase.storage.from('site-images').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
       if(error)throw error;
@@ -1058,7 +1058,7 @@
           for(const file of files){
             const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
             const uploaded=await uploadMediaFile(file,'uploads/albums');
-            photos.push({id:makeId('photo'),image_url:uploaded.url,caption:file.name.replace(/\\.[^.]+$/,'')});
+            photos.push({id:makeId('photo'),image_url:uploaded.url,caption:file.name.replace(/\.[^.]+$/,'')});
           }
           const album={id:makeId('album'),title,event_id:eventId,photos,created_at:new Date().toISOString()};
           data.albums=Array.isArray(data.albums)?data.albums:[];data.albums.unshift(album);
