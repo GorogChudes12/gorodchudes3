@@ -867,6 +867,32 @@
     });
   }
   function initAdmin() {
+    const storageModeDescription=$('storageModeDescription'),migrateStorageMedia=$('migrateStorageMedia'),migrateStorageStatus=$('migrateStorageStatus');
+    const workerMode=!!window.GOROD_API?.configured;
+    if(storageModeDescription&&workerMode)storageModeDescription.textContent='Изменения сохраняются в GitHub и становятся доступны посетителям сайта. Старые фотографии ещё могут храниться в Supabase; их можно безопасно скопировать в GitHub кнопкой ниже.';
+    if(migrateStorageMedia){
+      migrateStorageMedia.hidden=!workerMode;
+      migrateStorageMedia.addEventListener('click',async()=>{
+        if(!window.GOROD_API?.configured)return;
+        if(!confirm('Скопировать все найденные старые фотографии из Supabase Storage в GitHub и обновить ссылки на сайте? Исходные файлы в Supabase удаляться не будут.'))return;
+        migrateStorageMedia.disabled=true;
+        if(migrateStorageStatus)migrateStorageStatus.textContent='Переносим фотографии… Не закрывайте страницу.';
+        try{
+          const result=await window.GOROD_API.post('/api/admin/migrate-storage-media',{});
+          if(!result.migrated){
+            if(migrateStorageStatus)migrateStorageStatus.textContent='Старых фотографий для переноса не найдено.';
+            migrateStorageMedia.disabled=false;
+            return;
+          }
+          if(migrateStorageStatus)migrateStorageStatus.textContent='Перенесено файлов: '+result.migrated+'. Обновляем страницу…';
+          setTimeout(()=>location.reload(),1400);
+        }catch(error){
+          console.error('Legacy media migration failed:',error);
+          if(migrateStorageStatus)migrateStorageStatus.textContent='Перенос не завершён: '+(error.message||'ошибка');
+          migrateStorageMedia.disabled=false;
+        }
+      });
+    }
     const analyticsRefresh = $('analyticsRefresh');
     if (analyticsRefresh) analyticsRefresh.addEventListener('click', loadSiteAnalytics);
     const menuToggle=$('adminMenuToggle');
