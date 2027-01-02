@@ -37,11 +37,16 @@
   }
   async function loadApprovedIdeas() {
     if (!feed) return;
-    if (!client) { feed.innerHTML = '<p class="ideas-feed-empty">Лента временно недоступна. Попробуй обновить страницу позже.</p>'; return; }
-    const {data, error} = await client.from('idea_submissions')
-      .select('id,name,school_class,category,message,created_at')
-      .eq('status','approved').order('created_at',{ascending:false}).limit(60);
-    if (error) {
+    if (!client && !window.GOROD_API?.configured) { feed.innerHTML = '<p class="ideas-feed-empty">Лента временно недоступна. Попробуй обновить страницу позже.</p>'; return; }
+    let data;
+    try {
+      if (window.GOROD_API?.configured) data = await window.GOROD_API.get('/api/ideas/approved');
+      else {
+        const result = await client.from('idea_submissions').select('id,name,school_class,category,message,created_at').eq('status','approved').order('created_at',{ascending:false}).limit(60);
+        if (result.error) throw result.error;
+        data = result.data;
+      }
+    } catch (error) {
       console.error('Could not load approved ideas:', error);
       feed.innerHTML = '<p class="ideas-feed-empty">Не удалось загрузить идеи. Попробуй позже.</p>';
       return;
@@ -59,7 +64,7 @@
   if (form && notice) {
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!client) {
+      if (!client && !window.GOROD_API?.configured) {
         notice.textContent = 'Форма пока не подключена. Попробуй позже.';
         notice.classList.add('error');
         return;
@@ -85,21 +90,24 @@
       notice.textContent = 'Отправляем идею…';
       notice.classList.remove('error','success');
       try {
-        const {data:createdIdea, error} = await client.functions.invoke('submit-idea', {body:payload});
-        if (error) throw error;
+        const createdIdea = window.GOROD_API?.configured
+          ? await window.GOROD_API.post('/api/ideas', payload)
+          : (await client.functions.invoke('submit-idea', {body:payload})).data;
         if (!createdIdea?.idea_id) throw new Error('Idea id was not returned.');
-        // Keep the existing administrator notification flow intact.
-        try {
-          const {error:adminPushError}=await client.functions.invoke('send-idea-notification',{body:{idea_id:createdIdea.idea_id}});
-          if (adminPushError) console.warn('Administrator notification was not sent:',adminPushError.message);
-        } catch (adminPushError) {
-          console.warn('Administrator notification failed:',adminPushError);
+        // Push stays on Supabase during migration; idea storage itself is handled by Worker.
+        if (client) {
+          try {
+            const {error:adminPushError}=await client.functions.invoke('send-idea-notification',{body:{idea_id:createdIdea.idea_id}});
+            if (adminPushError) console.warn('Administrator notification was not sent:',adminPushError.message);
+          } catch (adminPushError) {
+            console.warn('Administrator notification failed:',adminPushError);
+          }
         }
         let pushReady = false;
         if (wantsPush) {
           try {
             const permission = permissionPromise ? await permissionPromise : (('Notification' in window) ? Notification.permission : 'unsupported');
-            if (permission === 'granted') pushReady = await registerAuthorPush(createdIdea.idea_id);
+            if (permission === 'granted' && client) pushReady = await registerAuthorPush(createdIdea.idea_id);
           } catch (pushError) {
             console.warn('Could not register idea approval notification:', pushError);
           }
