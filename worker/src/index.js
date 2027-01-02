@@ -1,0 +1,297 @@
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8" };
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm"]);
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...headers } });
+}
+function corsHeaders(request, env) {
+  const origin = request.headers.get("Origin") || "";
+  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
+  if (!origin || allowed.includes(origin)) {
+    return {
+      "access-control-allow-origin": origin || "*",
+      "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+      "access-control-allow-headers": "content-type,authorization,x-file-name",
+      "access-control-max-age": "86400",
+      "vary": "Origin"
+    };
+  }
+  return {};
+}
+function withCors(response, request, env) {
+  const headers = new Headers(response.headers);
+  for (const [key, value] of Object.entries(corsHeaders(request, env))) headers.set(key, value);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+function base64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+function base64url(bytes) {
+  return base64(bytes).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+function fromBase64(value) {
+  const binary = atob(value);
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+function safeName(value) {
+  return String(value || "file").normalize("NFKD").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 70) || "file";
+}
+function id() {
+  return crypto.randomUUID();
+}
+async function sign(value, secret) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)));
+}
+async function issueSession(admin, env) {
+  const payload = base64url(new TextEncoder().encode(JSON.stringify({
+    sub: admin.username, name: admin.fullName, exp: Math.floor(Date.now() / 1000) + 8 * 60 * 60
+  })));
+  const signature = base64url(await sign(payload, env.SESSION_SECRET));
+  return payload + "." + signature;
+}
+async function requireAdmin(request, env) {
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token || !env.SESSION_SECRET) return null;
+  const [payload, signature] = token.split(".");
+  if (!payload || !signature) return null;
+  const expected = base64url(await sign(payload, env.SESSION_SECRET));
+  if (signature.length !== expected.length) return null;
+  let diff = 0;
+  for (let i = 0; i < signature.length; i++) diff |= signature.charCodeAt(i) ^ expected.charCodeAt(i);
+  if (diff !== 0) return null;
+  try {
+    const data = JSON.parse(new TextDecoder().decode(fromBase64(payload.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - payload.length % 4) % 4))));
+    if (!data.sub || !data.exp || data.exp < Math.floor(Date.now() / 1000)) return null;
+    return { username: data.sub, fullName: data.name || data.sub };
+  } catch { return null; }
+}
+async function verifyPassword(password, record) {
+  if (!record?.salt || !record?.hash) return false;
+  const iterations = Math.max(100000, Math.min(600000, Number(record.iterations) || 310000));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: fromBase64(record.salt), iterations, hash: "SHA-256" }, key, 256);
+  const actual = new Uint8Array(bits), expected = fromBase64(record.hash);
+  if (actual.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ expected[i];
+  return diff === 0;
+}
+async function githubRequest(path, env, options = {}) {
+  if (!env.GITHUB_TOKEN) throw new Error("Worker secret GITHUB_TOKEN is not configured");
+  const response = await fetch("https://api.github.com/repos/" + env.GITHUB_OWNER + "/" + env.GITHUB_REPO + path, {
+    ...options,
+    headers: {
+      "accept": "application/vnd.github+json",
+      "authorization": "Bearer " + env.GITHUB_TOKEN,
+      "x-github-api-version": "2022-11-28",
+      "user-agent": "gorod-chudes-migration-worker",
+      ...(options.headers || {})
+    }
+  });
+  const body = await response.text();
+  let data = {};
+  try { data = body ? JSON.parse(body) : {}; } catch {}
+  if (!response.ok) throw new Error("GitHub API " + response.status + ": " + (data.message || body.slice(0, 300)));
+  return data;
+}
+async function readManifest(env) {
+  const branch = encodeURIComponent(env.GITHUB_BRANCH || "main");
+  const path = encodeURIComponent(env.GITHUB_MANIFEST_PATH || "data/site-content.json").replace(/%2F/g, "/");
+  const url = "https://raw.githubusercontent.com/" + env.GITHUB_OWNER + "/" + env.GITHUB_REPO + "/" + branch + "/" + path;
+  const response = await fetch(url, { cf: { cacheTtl: 30, cacheEverything: true } });
+  if (response.status === 404) return { members: [], committees: [], projects: [], gallery: [], albums: [], stories: [], settings: {} };
+  if (!response.ok) throw new Error("Не удалось загрузить публичные данные сайта: HTTP " + response.status);
+  return response.json();
+}
+async function writeManifest(data, env, admin) {
+  const path = env.GITHUB_MANIFEST_PATH || "data/site-content.json";
+  const current = await githubRequest("/contents/" + path.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(env.GITHUB_BRANCH || "main"), env);
+  const bytes = new TextEncoder().encode(JSON.stringify(data, null, 2) + "\n");
+  const result = await githubRequest("/contents/" + path.split("/").map(encodeURIComponent).join("/"), env, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      message: "content: update public site data (" + admin.username + ")",
+      content: base64(bytes),
+      sha: current.sha,
+      branch: env.GITHUB_BRANCH || "main"
+    })
+  });
+  return result.commit?.sha || null;
+}
+async function mediaIsReferenced(key, env) {
+  const manifest = await readManifest(env);
+  return JSON.stringify(manifest).includes("/media/" + key);
+}
+async function handleMedia(request, env, key) {
+  if (!/^[a-zA-Z0-9/_-]+\.(?:jpg|jpeg|png|webp|gif|mp4|webm)$/i.test(key) || key.includes("..")) return json({ error: "Некорректный ключ файла" }, 400);
+  const range = request.headers.get("Range");
+  let object;
+  if (range) {
+    const match = range.match(/^bytes=(\d*)-(\d*)$/);
+    if (!match) return new Response(null, { status: 416 });
+    const start = match[1] ? Number(match[1]) : 0;
+    const end = match[2] ? Number(match[2]) : null;
+    const length = end === null ? undefined : end - start + 1;
+    object = await env.MEDIA.get(key, { range: { offset: start, ...(length ? { length } : {}) } });
+  } else object = await env.MEDIA.get(key);
+  if (!object) return new Response("Not found", { status: 404 });
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  headers.set("etag", object.httpEtag);
+  headers.set("cache-control", "public, max-age=86400, stale-while-revalidate=604800");
+  headers.set("accept-ranges", "bytes");
+  if (range) {
+    const start = Number(range.match(/^bytes=(\d*)-(\d*)$/)[1] || 0);
+    const end = start + (object.range?.length || object.size) - 1;
+    headers.set("content-range", "bytes " + start + "-" + end + "/" + object.size);
+    headers.set("content-length", String(object.range?.length || object.size));
+    return new Response(object.body, { status: 206, headers });
+  }
+  headers.set("content-length", String(object.size));
+  return new Response(object.body, { headers });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (request.method === "OPTIONS") return withCors(new Response(null, { status: 204 }), request, env);
+    try {
+      if (request.method === "GET" && path === "/api/health") {
+        return withCors(json({ ok: true, service: "gorod-chudes-api", stage: "migration" }), request, env);
+      }
+      if (request.method === "GET" && path === "/api/content") {
+        const data = await readManifest(env);
+        return withCors(json(data, 200, { "cache-control": "public, max-age=30, stale-while-revalidate=60" }), request, env);
+      }
+      if (request.method === "GET" && path.startsWith("/media/")) {
+        return withCors(await handleMedia(request, env, decodeURIComponent(path.slice(7))), request, env);
+      }
+      if (request.method === "POST" && path === "/api/auth/login") {
+        const body = await request.json();
+        const username = String(body.username || "").trim();
+        const password = String(body.password || "");
+        if (!username || !password || password.length > 256) return withCors(json({ error: "Введите логин и пароль" }, 400), request, env);
+        let admins = [];
+        try { admins = JSON.parse(env.ADMIN_USERS_JSON || "[]"); } catch {}
+        const admin = admins.find(item => item.username === username);
+        if (!admin || !(await verifyPassword(password, admin))) return withCors(json({ error: "Неверный логин или пароль" }, 401), request, env);
+        if (!env.SESSION_SECRET) return withCors(json({ error: "Сервер авторизации ещё не настроен" }, 503), request, env);
+        const token = await issueSession(admin, env);
+        return withCors(json({ token, user: { username: admin.username, fullName: admin.fullName } }), request, env);
+      }
+      const admin = await requireAdmin(request, env);
+      if (path.startsWith("/api/admin/") && !admin) return withCors(json({ error: "Требуется вход администратора" }, 401), request, env);
+
+      if (request.method === "GET" && path === "/api/admin/content") {
+        return withCors(json(await readManifest(env)), request, env);
+      }
+      if (request.method === "PUT" && path === "/api/admin/content") {
+        const data = await request.json();
+        const required = ["members", "committees", "projects", "gallery", "albums", "stories", "settings"];
+        if (!data || required.some(key => !(key in data))) return withCors(json({ error: "Неполная структура данных сайта" }, 400), request, env);
+        if (JSON.stringify(data).length > 2_000_000) return withCors(json({ error: "Данные сайта слишком большие" }, 413), request, env);
+        const commit = await writeManifest(data, env, admin);
+        await env.DB.prepare("INSERT INTO admin_activity (id, username, action, details, created_at) VALUES (?, ?, ?, ?, ?)")
+          .bind(id(), admin.username, "update_content", "Обновлены публичные данные сайта", new Date().toISOString()).run();
+        return withCors(json({ ok: true, commit }), request, env);
+      }
+      if (request.method === "POST" && path === "/api/admin/media") {
+        const type = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+        const filename = safeName(request.headers.get("x-file-name") || "upload");
+        const isImage = ALLOWED_IMAGE_TYPES.has(type), isVideo = ALLOWED_VIDEO_TYPES.has(type);
+        if (!isImage && !isVideo) return withCors(json({ error: "Поддерживаются JPG, PNG, WebP, GIF, MP4 и WebM" }, 415), request, env);
+        const max = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+        const declared = Number(request.headers.get("content-length") || 0);
+        if (declared > max) return withCors(json({ error: "Файл превышает допустимый размер" }, 413), request, env);
+        const ext = type.split("/")[1].replace("jpeg", "jpg");
+        const key = "uploads/" + new Date().toISOString().slice(0, 10) + "/" + id() + "-" + filename.replace(/\.[^.]+$/, "") + "." + ext;
+        await env.MEDIA.put(key, request.body, { httpMetadata: { contentType: type }, customMetadata: { uploadedBy: admin.username, originalName: filename } });
+        const result = await env.DB.prepare("INSERT INTO admin_activity (id, username, action, details, created_at) VALUES (?, ?, ?, ?, ?)")
+          .bind(id(), admin.username, "upload_media", key, new Date().toISOString()).run();
+        return withCors(json({ key, url: "/media/" + key, ok: true }), request, env);
+      }
+      if (request.method === "DELETE" && path.startsWith("/api/admin/media/")) {
+        const key = decodeURIComponent(path.slice("/api/admin/media/".length));
+        if (await mediaIsReferenced(key, env)) return withCors(json({ error: "Сначала уберите файл из всех материалов сайта" }, 409), request, env);
+        await env.MEDIA.delete(key);
+        return withCors(json({ ok: true }), request, env);
+      }
+      if (request.method === "POST" && path === "/api/ideas") {
+        const body = await request.json();
+        const name = String(body.name || "").trim().slice(0, 60);
+        const schoolClass = String(body.school_class || "").trim().slice(0, 20);
+        const category = body.category === "website" ? "website" : "school";
+        const message = String(body.message || "").trim().slice(0, 1200);
+        if (!name || !message) return withCors(json({ error: "Укажите имя и текст предложения" }, 400), request, env);
+        await env.DB.prepare("INSERT INTO ideas (id, name, school_class, category, message, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)")
+          .bind(id(), name, schoolClass, category, message, new Date().toISOString(), new Date().toISOString()).run();
+        return withCors(json({ ok: true, message: "Идея отправлена на модерацию" }), request, env);
+      }
+      if (request.method === "GET" && path === "/api/admin/ideas") {
+        const result = await env.DB.prepare("SELECT id, name, school_class, category, message, status, created_at FROM ideas ORDER BY created_at DESC LIMIT 500").all();
+        return withCors(json(result.results || []), request, env);
+      }
+      if (request.method === "PATCH" && path.startsWith("/api/admin/ideas/")) {
+        const ideaId = decodeURIComponent(path.slice("/api/admin/ideas/".length));
+        const body = await request.json();
+        if (!["approved", "rejected"].includes(body.status)) return withCors(json({ error: "Недопустимый статус" }, 400), request, env);
+        await env.DB.prepare("UPDATE ideas SET status = ?, updated_at = ? WHERE id = ?")
+          .bind(body.status, new Date().toISOString(), ideaId).run();
+        return withCors(json({ ok: true }), request, env);
+      }
+      if (request.method === "DELETE" && path.startsWith("/api/admin/ideas/")) {
+        const ideaId = decodeURIComponent(path.slice("/api/admin/ideas/".length));
+        await env.DB.prepare("DELETE FROM ideas WHERE id = ?").bind(ideaId).run();
+        return withCors(json({ ok: true }), request, env);
+      }
+      if (request.method === "GET" && path === "/api/likes") {
+        const ids = (url.searchParams.get("ids") || "").split(",").filter(Boolean).slice(0, 100);
+        if (!ids.length) return withCors(json({}), request, env);
+        const placeholders = ids.map(() => "?").join(",");
+        const rows = await env.DB.prepare("SELECT story_id, COUNT(*) AS likes FROM story_likes WHERE story_id IN (" + placeholders + ") GROUP BY story_id").bind(...ids).all();
+        const counts = Object.fromEntries((rows.results || []).map(row => [row.story_id, row.likes]));
+        return withCors(json(counts), request, env);
+      }
+      if (request.method === "POST" && path === "/api/likes") {
+        const body = await request.json();
+        const storyId = String(body.story_id || "").slice(0, 120);
+        const visitorId = String(body.visitor_id || "").slice(0, 120);
+        if (!storyId || !visitorId) return withCors(json({ error: "Некорректный лайк" }, 400), request, env);
+        const existing = await env.DB.prepare("SELECT 1 FROM story_likes WHERE story_id = ? AND visitor_id = ?").bind(storyId, visitorId).first();
+        if (existing) await env.DB.prepare("DELETE FROM story_likes WHERE story_id = ? AND visitor_id = ?").bind(storyId, visitorId).run();
+        else await env.DB.prepare("INSERT INTO story_likes (story_id, visitor_id, created_at) VALUES (?, ?, ?)").bind(storyId, visitorId, new Date().toISOString()).run();
+        const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM story_likes WHERE story_id = ?").bind(storyId).first();
+        return withCors(json({ liked: !existing, count: count?.count || 0 }), request, env);
+      }
+      if (request.method === "POST" && path === "/api/visits") {
+        const body = await request.json();
+        const visitorId = String(body.visitor_id || "").slice(0, 120);
+        const pagePath = String(body.page_path || "/").slice(0, 200);
+        if (visitorId) await env.DB.prepare("INSERT INTO site_visits (visitor_id, page_path, visited_at) VALUES (?, ?, ?)").bind(visitorId, pagePath, new Date().toISOString()).run();
+        return withCors(json({ ok: true }), request, env);
+      }
+      if (request.method === "GET" && path === "/api/admin/analytics") {
+        const total = await env.DB.prepare("SELECT COUNT(*) AS count FROM site_visits").first();
+        const since = new Date(Date.now() - 30 * 86400000).toISOString();
+        const recent = await env.DB.prepare("SELECT visitor_id, page_path, visited_at FROM site_visits WHERE visited_at >= ? ORDER BY visited_at DESC LIMIT 5000").bind(since).all();
+        return withCors(json({ total: total?.count || 0, rows: recent.results || [] }), request, env);
+      }
+      if (path.startsWith("/api/")) return withCors(json({ error: "Маршрут не найден" }, 404), request, env);
+      return withCors(json({ error: "Not found" }, 404), request, env);
+    } catch (error) {
+      console.error("Worker error:", error);
+      return withCors(json({ error: error?.message || "Внутренняя ошибка сервера" }, 500), request, env);
+    }
+  }
+};
