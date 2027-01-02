@@ -28,4 +28,4 @@ This repository is public and uses GitHub Pages. Git records every upload and de
 5. If manifest update fails, the Worker deletes the newly uploaded R2 object.
 6. On record deletion, Worker removes the manifest reference and deletes an R2 object only when no remaining content record references it.
 
-This preserves the admin workflow while allowing deleted media to actually release object storage, unlike Git history.
+This preserves the admin workflow while allowing deleted media to actually release object storage, unlike Git history. The Worker also deduplicates uploads by SHA-256 and enforces an 8 GB project-level R2 cap, leaving headroom below the published 10 GB-month free allowance.
