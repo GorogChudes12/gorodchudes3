@@ -360,10 +360,14 @@ export default {
             }
             const originalName = source.split("/").pop().split("?")[0];
             const ext = type.split("/")[1].replace("jpeg", "jpg");
-            const key = "uploads/migrated/" + id() + "-" + safeName(originalName.replace(/\.[^.]+$/, "")) + "." + ext;
-            await env.MEDIA.put(key, response.body, { httpMetadata: { contentType: type }, customMetadata: { migratedFrom: "supabase-storage" } });
-            created.push(key);
-            totalBytes += length;
+            const sourceHash = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source))));
+            const key = "uploads/migrated/" + sourceHash + "." + ext;
+            const existing = await env.MEDIA.head(key);
+            if (!existing) {
+              await env.MEDIA.put(key, response.body, { httpMetadata: { contentType: type }, customMetadata: { migratedFrom: "supabase-storage", originalName: safeName(originalName) } });
+              created.push(key);
+              totalBytes += length;
+            }
             replacements.set(source, new URL("/media/" + key, request.url).href);
           }
           const replace = value => {
@@ -390,11 +394,16 @@ export default {
         if (declared > max) return withCors(json({ error: "Файл превышает допустимый размер" }, 413), request, env);
         if (!declared) return withCors(json({ error: "Не удалось определить размер файла. Повторите загрузку." }, 411), request, env);
         const ext = type.split("/")[1].replace("jpeg", "jpg");
-        const key = "uploads/" + new Date().toISOString().slice(0, 10) + "/" + id() + "-" + filename.replace(/\.[^.]+$/, "") + "." + ext;
-        await env.MEDIA.put(key, request.body, { httpMetadata: { contentType: type }, customMetadata: { uploadedBy: admin.username, originalName: filename } });
-        const result = await env.DB.prepare("INSERT INTO admin_activity (id, username, action, details, created_at) VALUES (?, ?, ?, ?, ?)")
-          .bind(id(), admin.username, "upload_media", key, new Date().toISOString()).run();
-        return withCors(json({ key, url: new URL("/media/" + key, request.url).href, ok: true }), request, env);
+        const digest = String(request.headers.get("x-file-sha256") || "").toLowerCase();
+        if (!/^[a-f0-9]{64}$/.test(digest)) return withCors(json({ error: "Не удалось проверить файл. Повторите загрузку." }, 400), request, env);
+        const key = "uploads/" + digest + "." + ext;
+        const existing = await env.MEDIA.head(key);
+        if (!existing) {
+          await env.MEDIA.put(key, request.body, { httpMetadata: { contentType: type }, customMetadata: { uploadedBy: admin.username, originalName: filename } });
+          await env.DB.prepare("INSERT INTO admin_activity (id, username, action, details, created_at) VALUES (?, ?, ?, ?, ?)")
+            .bind(id(), admin.username, "upload_media", key, new Date().toISOString()).run();
+        }
+        return withCors(json({ key, url: new URL("/media/" + key, request.url).href, ok: true, deduplicated: !!existing }), request, env);
       }
       if (request.method === "DELETE" && path.startsWith("/api/admin/media/")) {
         const key = decodeURIComponent(path.slice("/api/admin/media/".length));
