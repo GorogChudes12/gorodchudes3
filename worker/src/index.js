@@ -226,6 +226,7 @@ export default {
       if (request.method === "POST" && path === "/api/auth/challenge") {
         const body = await request.json();
         const username = String(body.username || "").trim();
+        await env.DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ?").bind(new Date(Date.now() - 86400000).toISOString()).run();
         let admins = [];
         try { admins = JSON.parse(env.ADMIN_USERS_JSON || "[]"); } catch {}
         const record = admins.find(item => item.username === username);
